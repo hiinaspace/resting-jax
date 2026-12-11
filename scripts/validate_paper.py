@@ -17,7 +17,7 @@ import jax.numpy as jnp
 import numpy as np
 import trimesh
 
-from resting_jax.forward import face_probs, fib_sphere
+from resting_jax.forward import face_probs, fib_sphere, roll_on_map
 from resting_jax.shapes import body_from_mesh
 
 CASES = {
@@ -34,21 +34,32 @@ def main(stl_dir: str, csv_dir: str) -> None:
     G = jnp.asarray(fib_sphere(200_000))
     for stem, (cstem, tol) in CASES.items():
         body = body_from_mesh(trimesh.load(Path(stl_dir) / f"{stem}.stl"), tol_deg=tol)
-        args = (jnp.asarray(body.vertices), jnp.asarray(body.com), jnp.asarray(body.normals), G)
+        args = (
+            jnp.asarray(body.vertices),
+            jnp.asarray(body.com),
+            jnp.asarray(body.normals),
+            jnp.asarray(roll_on_map(body)),
+            G,
+        )
         p, u = face_probs(*args)
         p.block_until_ready()
         t = time.perf_counter()
         p, u = face_probs(*args)
         p.block_until_ready()
         dt = time.perf_counter() - t
-        ours = sorted(np.asarray(p)[np.asarray(p) > 0.005], reverse=True)
+        ours = sorted(np.asarray(p, dtype=np.float64), reverse=True)
         with open(Path(csv_dir) / f"{cstem}.csv") as f:
             paper = sorted((float(r["Ours"]) for r in csv.DictReader(f)), reverse=True)
-        k = min(len(ours), len(paper))
-        err = np.abs(np.array(ours[:k]) - np.array(paper[:k]))
-        print(f"\n{stem}: {dt * 1000:.0f} ms for 200k samples, unsettled {float(u):.3%}")
-        print("  resting-jax:", np.round(ours, 4).tolist())
-        print("  paper model:", np.round(paper, 4).tolist())
+        k = max(len(ours), len(paper))  # zero-pad the shorter list; nothing is dropped
+        a = np.pad(ours, (0, k - len(ours)))
+        b = np.pad(paper, (0, k - len(paper)))
+        err = np.abs(a - b)
+        print(
+            f"\n{stem}: {dt * 1000:.0f} ms for 200k samples, unsettled {float(u):.3%}, "
+            f"{int(body.stable.sum())}/{len(body.normals)} faces stable"
+        )
+        print("  resting-jax:", np.round(a, 4).tolist())
+        print("  paper model:", np.round(b, 4).tolist())
         print(f"  max |diff| {err.max():.4f} (sorted, faces matched by rank)")
 
 

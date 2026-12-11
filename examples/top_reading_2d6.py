@@ -14,10 +14,9 @@ import argparse
 import json
 from pathlib import Path
 
-import jax.numpy as jnp
 import numpy as np
 
-from resting_jax.forward import face_probs, fib_sphere
+from resting_jax.forward import resting_probs
 from resting_jax.optimize import cma_design
 from resting_jax.shapes import slab_polytope
 
@@ -56,13 +55,7 @@ def main():
     x0 = np.r_[np.log([0.9247, 0.8402, 0.7696, 0.7100, 0.8663]), np.zeros(12)]
     r = cma_design(make_body, loss, x0, sigma0=0.03, samples=a.samples, max_gens=a.gens)
     body = make_body(r.x)
-    p, u = face_probs(
-        jnp.asarray(body.vertices),
-        jnp.asarray(body.com),
-        jnp.asarray(body.normals),
-        jnp.asarray(fib_sphere(400_000)),
-    )
-    p = np.asarray(p)
+    p, u = resting_probs(body, 400_000)
     n, d = unpack(r.x)
     out = {
         "search_loss": r.loss,
@@ -70,7 +63,8 @@ def main():
         "per_face_x36_plus": (p[:6] * 36).round(3).tolist(),
         "per_face_x36_minus": (p[6:] * 36).round(3).tolist(),
         "target_x36": (TARGET * 36).tolist(),
-        "unsettled": float(u),
+        "unsettled": u,
+        "all_faces_stable": bool(body.stable.all()),
         "normals": n.tolist(),
         "offsets": d.tolist(),
         "x": r.x.tolist(),

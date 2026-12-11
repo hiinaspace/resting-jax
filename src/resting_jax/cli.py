@@ -6,11 +6,10 @@ import argparse
 import time
 
 import jax
-import jax.numpy as jnp
 import numpy as np
 import trimesh
 
-from .forward import DEFAULT_SCHEDULE, FAST_SCHEDULE, face_probs, fib_sphere
+from .forward import DEFAULT_SCHEDULE, FAST_SCHEDULE, resting_probs
 from .shapes import body_from_mesh
 
 
@@ -22,7 +21,9 @@ def main() -> None:
     p.add_argument("--com", help="centre of mass x,y,z (default: uniform density)")
     p.add_argument("--samples", type=int, default=200_000)
     p.add_argument("--tol", type=float, default=0.5, help="face-merge angle tolerance, degrees")
-    p.add_argument("--fast", action="store_true", help="coarser step schedule")
+    p.add_argument(
+        "--fast", action="store_true", help="coarser step schedule (check unsettled stays small)"
+    )
     p.add_argument("--min", type=float, default=1e-4, help="hide faces below this probability")
     a = ap.parse_args()
 
@@ -31,21 +32,12 @@ def main() -> None:
     body = body_from_mesh(mesh, com, a.tol)
     sched = FAST_SCHEDULE if a.fast else DEFAULT_SCHEDULE
     t = time.perf_counter()
-    prob, unsettled = face_probs(
-        jnp.asarray(body.vertices),
-        jnp.asarray(body.com),
-        jnp.asarray(body.normals),
-        jnp.asarray(fib_sphere(a.samples)),
-        sched,
-    )
-    prob = np.asarray(prob)
+    prob, unsettled = resting_probs(body, a.samples, sched)
     dt = time.perf_counter() - t
     print(
-        f"device {jax.devices()[0]}  {len(body.vertices)} hull vertices  {len(body.normals)} faces"
+        f"device {jax.devices()[0]}  {len(body.vertices)} hull vertices  {len(body.normals)} faces, {int(body.stable.sum())} stable"
     )
-    print(
-        f"com {np.round(body.com, 4)}  unsettled {float(unsettled):.4%}  {dt:.2f}s (incl. compile)"
-    )
+    print(f"com {np.round(body.com, 4)}  unsettled {unsettled:.4%}  {dt:.2f}s (incl. compile)")
     for i in np.argsort(-prob):
         if prob[i] >= a.min:
             print(f"  n={np.round(body.normals[i], 3)}  p={prob[i]:.4f}")

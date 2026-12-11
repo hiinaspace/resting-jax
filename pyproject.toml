@@ -5,13 +5,13 @@ description = "Batched JAX implementation of the quasi-static resting-probabilit
 readme = "README.md"
 authors = [{ name = "Hiina", email = "hiina@hiina.space" }]
 license = "MIT"
-requires-python = ">=3.13"
+requires-python = ">=3.11"
 dependencies = [
-    "cma>=4.6.0",
+    "cma>=3.3",
     "jax>=0.4.30",
-    "numpy>=2.5.5",
-    "scipy>=1.18.1",
-    "trimesh>=5.2.4",
+    "numpy>=1.26",
+    "scipy>=1.11.2",
+    "trimesh>=4.0",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +31,9 @@ dev = [
     "ruff>=0.17.7",
     "ty>=1.4.0",
 ]
+
+[tool.pytest.ini_options]
+filterwarnings = ["ignore:Could not import matplotlib:UserWarning"]
 
 [tool.ruff]
 line-length = 100

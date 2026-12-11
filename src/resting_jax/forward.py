@@ -14,6 +14,11 @@ stratified (Fibonacci) set of start directions: inside a vertex's normal cone g 
 circle; on an edge arc the fixed-angle steps chatter between the two vertices, which averages to
 sliding along the arc (pivoting about the edge). Each sample is independent, so the whole thing
 vectorises over samples and over shapes, which is what makes it fast on a GPU.
+
+Fixed-angle chatter among the vertices of a barely-unstable face makes little net progress, so
+samples can run out of steps there. Faces are therefore classified on the host (stable when the
+centre of mass projects inside them), and mass that ends on an unstable face is forwarded to the
+stable face that face rolls onto (roll_on_map).
 """
 
 from __future__ import annotations
@@ -23,6 +28,8 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 import numpy as np
+
+from .shapes import Body
 
 # (step angle in radians, number of steps): coarse to fine
 DEFAULT_SCHEDULE: tuple[tuple[float, int], ...] = ((3e-3, 2500), (5e-4, 1500), (5e-5, 800))
@@ -56,41 +63,118 @@ def settle(V: jax.Array, com: jax.Array, g0: jax.Array, schedule=DEFAULT_SCHEDUL
     return g
 
 
-@partial(jax.jit, static_argnames=("schedule",))
+# long coarse stage for the few starts that begin on a barely-unstable face
+ROLL_ON_SCHEDULE: tuple[tuple[float, int], ...] = ((3e-3, 10000), (5e-4, 1500), (5e-5, 800))
+
+
+@partial(jax.jit, static_argnames=("schedule", "settle_tol_deg"))
 def face_probs(
-    V: jax.Array, com: jax.Array, normals: jax.Array, g0: jax.Array, schedule=DEFAULT_SCHEDULE
+    V: jax.Array,
+    com: jax.Array,
+    normals: jax.Array,
+    dest: jax.Array,
+    g0: jax.Array,
+    schedule=DEFAULT_SCHEDULE,
+    settle_tol_deg: float = 5.0,
 ) -> tuple[jax.Array, jax.Array]:
     """Probability of resting on each face, and the fraction of samples that did not settle.
 
-    normals: (F, 3) unit outward face normals. Padding rows of zeros get probability 0.
-    A sample counts as settled when its final direction is within 5 degrees of a face normal
-    (merged faces of slightly bent meshes settle on one triangle, off the mean normal).
+    normals: (F, 3) unit outward face normals; padding rows of zeros get probability 0.
+    dest: (F,) int, the stable face each face's mass ends on (itself if stable), from
+    roll_on_map. Samples that run out of steps near an unstable face are forwarded through it.
+
+    "Unsettled" counts samples whose final direction is not within settle_tol_deg of a stable
+    face normal (including forwarded ones). It is a convergence diagnostic for the schedule:
+    their mass is still assigned, to the nearest face's destination.
     """
     g = settle(V, com, g0, schedule)
     c = g @ normals.T
     face = jnp.argmax(c, axis=1)
-    p = jnp.zeros(normals.shape[0]).at[face].add(1.0) / g.shape[0]
-    unsettled = jnp.mean(jnp.max(c, axis=1) < jnp.cos(jnp.deg2rad(5.0)))
+    p = jnp.zeros(normals.shape[0]).at[dest[face]].add(1.0) / g.shape[0]
+    far = jnp.max(c, axis=1) < jnp.cos(jnp.deg2rad(settle_tol_deg))
+    unsettled = jnp.mean(far | (dest[face] != face))
     return p, unsettled
 
 
-@partial(jax.jit, static_argnames=("schedule",))
+@partial(jax.jit, static_argnames=("schedule", "settle_tol_deg"))
 def face_probs_batch(
-    V: jax.Array, com: jax.Array, normals: jax.Array, g0: jax.Array, schedule=DEFAULT_SCHEDULE
+    V: jax.Array,
+    com: jax.Array,
+    normals: jax.Array,
+    dest: jax.Array,
+    g0: jax.Array,
+    schedule=DEFAULT_SCHEDULE,
+    settle_tol_deg: float = 5.0,
 ) -> tuple[jax.Array, jax.Array]:
-    """face_probs over a batch of shapes: V (B, K, 3), com (B, 3), normals (B, F, 3).
+    """face_probs over a batch of shapes: V (B, K, 3), com (B, 3), normals (B, F, 3), dest (B, F).
 
-    Pad vertex lists by repeating a real vertex (harmless for the max) and normal lists with
-    zero rows, so every shape in the batch has the same K and F.
+    Use pad_bodies to bring shapes to a common K and F: vertex lists are padded by repeating a
+    real vertex (harmless for the max), normals with zero rows, dest with each row's own index.
     """
-    return jax.vmap(lambda v, c, n: face_probs(v, c, n, g0, schedule))(V, com, normals)
+    return jax.vmap(lambda v, c, n, d: face_probs(v, c, n, d, g0, schedule, settle_tol_deg))(
+        V, com, normals, dest
+    )
 
 
-def pad_vertices(vs: list[np.ndarray]) -> np.ndarray:
-    k = max(len(v) for v in vs)
-    return np.stack([np.concatenate([v, np.repeat(v[:1], k - len(v), 0)]) for v in vs])
+def roll_on_map(body: Body, schedule=ROLL_ON_SCHEDULE) -> np.ndarray:
+    """dest[f]: the stable face a body resting on face f ends up on (f itself if stable).
+
+    From each unstable face the flow is started just off its normal in the tipping direction
+    and run to the end; the nearest stable face normal is the destination.
+    """
+    F = len(body.normals)
+    dest = np.arange(F)
+    un = np.flatnonzero(~body.stable)
+    if len(un) == 0:
+        return dest
+    if not body.stable.any():
+        raise ValueError("body has no stable face")
+    g0 = body.normals[un] + 1e-3 * body.tip[un]
+    g0 /= np.linalg.norm(g0, axis=1, keepdims=True)
+    g = np.asarray(
+        settle(jnp.asarray(body.vertices), jnp.asarray(body.com), jnp.asarray(g0), schedule)
+    )
+    c = g @ body.normals.T
+    c[:, ~body.stable] = -np.inf
+    dest[un] = np.argmax(c, axis=1)
+    return dest
 
 
-def pad_normals(ns: list[np.ndarray]) -> np.ndarray:
-    f = max(len(n) for n in ns)
-    return np.stack([np.concatenate([n, np.zeros((f - len(n), 3))]) for n in ns])
+def resting_probs(
+    body: Body, samples: int = 200_000, schedule=DEFAULT_SCHEDULE, settle_tol_deg: float = 5.0
+) -> tuple[np.ndarray, float]:
+    """Probability of resting on each face of body (unstable faces get 0), and unsettled."""
+    p, u = face_probs(
+        jnp.asarray(body.vertices),
+        jnp.asarray(body.com),
+        jnp.asarray(body.normals),
+        jnp.asarray(roll_on_map(body)),
+        jnp.asarray(fib_sphere(samples)),
+        schedule,
+        settle_tol_deg,
+    )
+    return np.asarray(p, dtype=np.float64), float(u)
+
+
+def pad_bodies(bodies: list[Body], dests: list[np.ndarray], size: int | None = None):
+    """Stack bodies (and their roll-on maps) into padded arrays for face_probs_batch.
+
+    size pads the batch itself to a fixed length by repeating the first body, so a jitted
+    caller does not recompile when the number of valid shapes changes.
+    """
+    if size is not None and len(bodies) < size:
+        extra = size - len(bodies)
+        bodies = bodies + [bodies[0]] * extra
+        dests = dests + [dests[0]] * extra
+    k = max(len(b.vertices) for b in bodies)
+    f = max(len(b.normals) for b in bodies)
+    V = np.stack(
+        [
+            np.concatenate([b.vertices, np.repeat(b.vertices[:1], k - len(b.vertices), 0)])
+            for b in bodies
+        ]
+    )
+    C = np.stack([b.com for b in bodies])
+    N = np.stack([np.concatenate([b.normals, np.zeros((f - len(b.normals), 3))]) for b in bodies])
+    D = np.stack([np.concatenate([d, np.arange(len(d), f)]) for d in dests])
+    return V, C, N, D
