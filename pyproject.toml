@@ -1,0 +1,36 @@
+[project]
+name = "resting-jax"
+version = "0.1.0"
+description = "Batched JAX implementation of the quasi-static resting-probability model from \"Putting Rigid Bodies to Rest\" (Baktash et al. 2025), with CMA-ES inverse design."
+readme = "README.md"
+authors = [{ name = "Hiina", email = "hiina@hiina.space" }]
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = [
+    "cma>=4.6.0",
+    "jax>=0.4.30",
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+    "trimesh>=5.2.4",
+]
+
+[project.optional-dependencies]
+cuda = ["jax[cuda12]>=0.4.30"]
+
+[project.scripts]
+resting-jax = "resting_jax.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
+]
+
+[tool.ruff]
+line-length = 100
