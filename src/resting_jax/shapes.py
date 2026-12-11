@@ -13,12 +13,25 @@ class Body:
     vertices: np.ndarray  # (K, 3) convex hull vertices
     com: np.ndarray  # (3,)
     normals: np.ndarray  # (F, 3) unit outward normals of the hull's planar faces
+    # vertex indices of each face; if None, a face is the vertices within face_tol of its plane
+    faces: list[np.ndarray] | None = None
+    face_tol: float | None = None  # default: 1e-7 of the body size
     stable: np.ndarray = field(init=False)  # (F,) bool: projected COM lies inside the face
     tip: np.ndarray = field(init=False)  # (F, 3) unit tipping direction (zero for stable faces)
-    face_tol: float = 1e-6  # plane distance under which a vertex belongs to a face
+    # (F,) radians a stable face can tilt over its nearest edge before tipping (0 if unstable)
+    margin: np.ndarray = field(init=False)
 
     def __post_init__(self):
-        self.stable, self.tip = face_stability(self.vertices, self.com, self.normals, self.face_tol)
+        if self.faces is None:
+            size = float(np.max(self.vertices.max(axis=0) - self.vertices.min(axis=0)))
+            tol = 1e-7 * size if self.face_tol is None else self.face_tol
+            self.faces = []
+            for n in self.normals:
+                h = self.vertices @ n
+                self.faces.append(np.flatnonzero(h >= h.max() - tol))
+        self.stable, self.tip, self.margin = face_stability(
+            self.vertices, self.com, self.normals, self.faces
+        )
 
 
 def _closest_on_polygon(poly: np.ndarray, q: np.ndarray) -> np.ndarray:
@@ -35,19 +48,20 @@ def _closest_on_polygon(poly: np.ndarray, q: np.ndarray) -> np.ndarray:
 
 
 def face_stability(
-    V: np.ndarray, com: np.ndarray, normals: np.ndarray, tol: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """Which faces the body can rest on, and which way it tips off the others.
+    V: np.ndarray, com: np.ndarray, normals: np.ndarray, faces: list[np.ndarray]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Which faces the body can rest on, which way it tips off the others, and stable margins.
 
     A face is stable when the centre of mass projects inside it. Off an unstable face the body
     tips toward the projected COM, away from the closest point of the face: that is the
-    min-norm subgradient direction of the height function at the face normal.
+    min-norm subgradient direction of the height function at the face normal. The margin of a
+    stable face is atan(distance from the projected COM to the nearest edge / COM height).
     """
     stable = np.zeros(len(normals), bool)
     tip = np.zeros_like(normals)
+    margin = np.zeros(len(normals))
     for k, n in enumerate(normals):
-        h = V @ n
-        on = h >= h.max() - tol
+        on = faces[k]
         t1 = np.cross(n, [1.0, 0, 0] if abs(n[0]) < 0.9 else [0, 1.0, 0])
         t1 /= np.linalg.norm(t1)
         t2 = np.cross(n, t1)
@@ -56,19 +70,30 @@ def face_stability(
         if len(P) >= 3:
             hull = ConvexHull(P)
             poly = P[hull.vertices]
-            inside = bool(np.all(hull.equations[:, :2] @ q + hull.equations[:, 2] < 0))
+            sd = hull.equations[:, :2] @ q + hull.equations[:, 2]  # < 0 inside
+            inside = bool(np.all(sd < 0))
+            if inside:
+                height = float(np.max(V[on] @ n) - com @ n)
+                margin[k] = np.arctan2(-sd.max(), height)
         else:  # an edge or a vertex, not a face
             poly, inside = P, False
         stable[k] = inside
         if not inside:
             u = q - _closest_on_polygon(poly, q)
+            if np.linalg.norm(u) < 1e-12 * (1 + np.abs(poly).max()):  # COM exactly over the edge
+                u = q - poly.mean(axis=0)
             u3 = u[0] * t1 + u[1] * t2
             tip[k] = u3 / max(np.linalg.norm(u3), 1e-300)
-    return stable, tip
+    return stable, tip, margin
 
 
-def merge_normals(normals: np.ndarray, weights: np.ndarray, tol_deg: float) -> np.ndarray:
-    """Greedy clustering of triangle normals into planar faces (area-weighted mean normals)."""
+def merge_normals(
+    normals: np.ndarray, weights: np.ndarray, tol_deg: float
+) -> tuple[np.ndarray, list[list[int]]]:
+    """Greedy clustering of triangle normals into planar faces.
+
+    Returns the area-weighted mean normal of each face and the triangle indices merged into it.
+    """
     cos_tol = np.cos(np.radians(tol_deg))
     groups: list[list[int]] = []
     reps: list[np.ndarray] = []
@@ -83,7 +108,7 @@ def merge_normals(normals: np.ndarray, weights: np.ndarray, tol_deg: float) -> n
         else:
             groups.append([i])
             reps.append(normals[i].copy())
-    return np.array(reps)
+    return np.array(reps), groups
 
 
 def body_from_mesh(mesh, com: np.ndarray | None = None, tol_deg: float = 0.5) -> Body:
@@ -98,11 +123,10 @@ def body_from_mesh(mesh, com: np.ndarray | None = None, tol_deg: float = 0.5) ->
         )
     hull = mesh.convex_hull
     c = np.asarray(mesh.center_mass if com is None else com, float)
-    normals = merge_normals(hull.face_normals, hull.area_faces, tol_deg)
-    size = float(np.max(hull.vertices.max(axis=0) - hull.vertices.min(axis=0)))
-    # vertices of a bent merged face sit up to ~size*sin(tol) off its mean plane
-    face_tol = max(1e-9 * size, size * np.sin(np.radians(tol_deg)))
-    return Body(np.asarray(hull.vertices, float), c, normals, face_tol=face_tol)
+    normals, groups = merge_normals(hull.face_normals, hull.area_faces, tol_deg)
+    # each face polygon is made of exactly the hull triangles merged into it
+    faces = [np.unique(hull.faces[g]) for g in groups]
+    return Body(np.asarray(hull.vertices, float), c, normals, faces=faces)
 
 
 def slab_polytope(normals: np.ndarray, offsets: np.ndarray) -> Body:

@@ -41,10 +41,10 @@ def main(stl_dir: str, csv_dir: str) -> None:
             jnp.asarray(roll_on_map(body)),
             G,
         )
-        p, u = face_probs(*args)
+        p, far, fwd = face_probs(*args)
         p.block_until_ready()
         t = time.perf_counter()
-        p, u = face_probs(*args)
+        p, far, fwd = face_probs(*args)
         p.block_until_ready()
         dt = time.perf_counter() - t
         ours = sorted(np.asarray(p, dtype=np.float64), reverse=True)
@@ -55,8 +55,9 @@ def main(stl_dir: str, csv_dir: str) -> None:
         b = np.pad(paper, (0, k - len(paper)))
         err = np.abs(a - b)
         print(
-            f"\n{stem}: {dt * 1000:.0f} ms for 200k samples, unsettled {float(u):.3%}, "
-            f"{int(body.stable.sum())}/{len(body.normals)} faces stable"
+            f"\n{stem}: {dt * 1000:.0f} ms for 200k samples, far {float(far):.3%}, "
+            f"forwarded {float(fwd):.3%}, {int(body.stable.sum())}/{len(body.normals)} faces "
+            f"stable, smallest margin {body.margin[body.stable].min():.3f} rad"
         )
         print("  resting-jax:", np.round(a, 4).tolist())
         print("  paper model:", np.round(b, 4).tolist())

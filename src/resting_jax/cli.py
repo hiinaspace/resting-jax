@@ -9,7 +9,7 @@ import jax
 import numpy as np
 import trimesh
 
-from .forward import DEFAULT_SCHEDULE, FAST_SCHEDULE, resting_probs
+from .forward import DEFAULT_SCHEDULE, FAST_SCHEDULE, MIN_RELIABLE_MARGIN, resting_probs
 from .shapes import body_from_mesh
 
 
@@ -32,15 +32,25 @@ def main() -> None:
     body = body_from_mesh(mesh, com, a.tol)
     sched = FAST_SCHEDULE if a.fast else DEFAULT_SCHEDULE
     t = time.perf_counter()
-    prob, unsettled = resting_probs(body, a.samples, sched)
+    prob, far, fwd = resting_probs(body, a.samples, sched)
     dt = time.perf_counter() - t
     print(
         f"device {jax.devices()[0]}  {len(body.vertices)} hull vertices  {len(body.normals)} faces, {int(body.stable.sum())} stable"
     )
-    print(f"com {np.round(body.com, 4)}  unsettled {unsettled:.4%}  {dt:.2f}s (incl. compile)")
+    print(
+        f"com {np.round(body.com, 4)}  far {far:.4%}  forwarded {fwd:.4%}  {dt:.2f}s (incl. compile)"
+    )
     for i in np.argsort(-prob):
         if prob[i] >= a.min:
-            print(f"  n={np.round(body.normals[i], 3)}  p={prob[i]:.4f}")
+            m = body.margin[i]
+            flag = "  (barely stable: approximate)" if 0 < m < MIN_RELIABLE_MARGIN else ""
+            print(f"  n={np.round(body.normals[i], 3)}  p={prob[i]:.4f}  margin={m:.4f} rad{flag}")
+    tight = body.stable & (body.margin < MIN_RELIABLE_MARGIN)
+    if tight.any():
+        print(
+            f"warning: {int(tight.sum())} stable face(s) tip within {MIN_RELIABLE_MARGIN} rad; "
+            "check with a longer, finer schedule"
+        )
 
 
 if __name__ == "__main__":

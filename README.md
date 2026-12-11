@@ -23,14 +23,23 @@ the height of the centre of mass is `h(g) = max_v (v - c) . g`, and the body rol
 descent of `h` over the unit sphere until it settles on a stable face normal.
 
 - Steps are a fixed angle along the spherical gradient. On an edge they chatter between the
-  two vertices, which averages to pivoting about the edge.
+  two vertices, which averages to pivoting about the edge. Near a stable face normal a step is
+  capped at 5% of the angle to it, so chatter cannot throw a sample over a narrow stability
+  margin into the neighbouring face.
 - Faces are classified on the host: a face is stable when the centre of mass projects inside
   it. Chatter makes little progress off a barely-unstable face, so samples that run out of
   steps there are forwarded to the stable face it rolls onto (`roll_on_map`). Unstable faces
   always get probability 0.
-- `unsettled` reports the fraction of samples that had not reached a stable face when the
-  steps ran out. Their mass is still assigned; a large value means the step schedule is too
-  short for the shape. `FAST_SCHEDULE` is for quick checks: watch `unsettled` when you use it.
+- Two diagnostics come back with the probabilities. `far` is the fraction of samples not
+  within 5° of any face normal when the steps ran out; their mass goes to the nearest face. A
+  large value means the step schedule is too short for the shape. `forwarded` is the fraction
+  whose nearest face was unstable and whose mass was moved on through `roll_on_map`; it is
+  normal for shapes with unstable faces. `FAST_SCHEDULE` is for quick checks: watch `far`.
+- `body.margin` is how far (radians) each stable face can tilt before it tips. Faces stable by
+  less than `MIN_RELIABLE_MARGIN` (0.02 rad) are resolved only approximately: on a cube whose
+  COM sits 1e-3 rad inside four faces, the default schedule gives those faces 0.104 each
+  against 0.109 from a slow reference. The CLI warns about such faces; check them with a
+  longer, finer schedule.
 
 ## Use
 
@@ -43,7 +52,7 @@ uv run --extra cuda resting-jax probs die.stl    # NVIDIA GPU
 from resting_jax import body_from_mesh, resting_probs, slab_polytope, cma_design
 ```
 
-- `resting_probs(body)` returns per-face probabilities and the unsettled fraction.
+- `resting_probs(body)` returns per-face probabilities, `far` and `forwarded`.
 - `face_probs_batch` with `pad_bodies` scores a batch of shapes in one call.
 - `slab_polytope(normals, offsets)` builds centrally symmetric polytopes. Their parallel faces
   are equally likely by symmetry, which makes dice that read face-up.
@@ -58,12 +67,16 @@ Against the authors' own model predictions for their printed dice (the `Ours` co
 paper's supplementary data; the STLs and CSVs are not redistributed here). 200k samples per
 shape. Probabilities are sorted and matched by rank, with the shorter list zero-padded.
 
-| Die | Max abs. difference | Unsettled | Time on an RTX 4090 |
-|---|---|---|---|
-| Binomial, 2 coins | 0.0000 | 2.9% (forwarded off its unstable caps) | 80 ms |
-| Binomial, 3 coins | 0.0001 | 0.003% | 83 ms |
-| Binomial, 4 coins | 0.0002 | 0.003% | 87 ms |
-| 2d6 hendecahedron | 0.0101 (the 4 and 10 faces) | 0.002% | 90 ms |
+| Die | Max abs. difference | Far / forwarded | Smallest margin | Time on an RTX 4090 |
+|---|---|---|---|---|
+| Binomial, 2 coins | 0.0000 | 2.9% / 0.53% | 0.66 rad | 126 ms |
+| Binomial, 3 coins | 0.0001 | 0.003% / 0 | 0.41 rad | 157 ms |
+| Binomial, 4 coins | 0.0002 | 0.003% / 0 | 0.24 rad | 185 ms |
+| 2d6 hendecahedron | 0.0101 (the 4 and 10 faces) | 0.002% / 0 | 0.22 rad | 159 ms |
+
+The 2-coin die's far samples are slow movers on the long arcs off its two barely-unstable
+caps; they are assigned to the nearest face and forwarded from there, and the result matches
+a 10× longer run to 1e-4.
 
 About the 2d6 row: an independent event-driven trace of the same flow (exact great-arc exits,
 written for review, not included) agrees with resting-jax on this STL to within 2e-4 per face.

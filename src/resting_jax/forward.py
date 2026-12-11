@@ -32,6 +32,10 @@ import numpy as np
 from .shapes import Body
 
 # (step angle in radians, number of steps): coarse to fine
+# near a stable face normal a step is at most this fraction of the angle to it (see _step)
+APPROACH = 0.05
+# stable faces whose tipping margin is below this (radians) are resolved only approximately
+MIN_RELIABLE_MARGIN = 0.02
 DEFAULT_SCHEDULE: tuple[tuple[float, int], ...] = ((3e-3, 2500), (5e-4, 1500), (5e-5, 800))
 FAST_SCHEDULE: tuple[tuple[float, int], ...] = ((1e-2, 400), (2e-3, 300), (3e-4, 200))
 
@@ -45,22 +49,39 @@ def fib_sphere(n: int) -> np.ndarray:
     return np.stack([r * np.cos(phi), r * np.sin(phi), z], 1)
 
 
-def _step(g: jax.Array, V: jax.Array, eta: float) -> jax.Array:
+def _step(g: jax.Array, V: jax.Array, S: jax.Array, eta: float) -> jax.Array:
     a = V[jnp.argmax(g @ V.T, axis=1)]  # supporting vertex (contact point) for each g
     t = a - jnp.sum(a * g, axis=1, keepdims=True) * g  # spherical gradient of h
     d = -t / jnp.maximum(jnp.linalg.norm(t, axis=1, keepdims=True), 1e-12)
-    g = g * jnp.cos(eta) + d * jnp.sin(eta)
+    # Near a stable face normal the basin boundaries are rays from the normal, so steps are
+    # capped at a fraction of the angle to it: the error is then the same at every distance.
+    # S holds stable normals, zero rows elsewhere.
+    nk = S[jnp.argmax(g @ S.T, axis=1)]
+    theta = 2 * jnp.arcsin(jnp.clip(jnp.linalg.norm(g - nk, axis=1, keepdims=True) / 2, 0, 1))
+    step = jnp.minimum(eta, APPROACH * theta)
+    g = g * jnp.cos(step) + d * jnp.sin(step)
     return g / jnp.linalg.norm(g, axis=1, keepdims=True)
 
 
 @partial(jax.jit, static_argnames=("schedule",))
-def settle(V: jax.Array, com: jax.Array, g0: jax.Array, schedule=DEFAULT_SCHEDULE) -> jax.Array:
-    """Final down-directions after rolling from g0. V: (K, 3) hull vertices, com: (3,)."""
+def settle(
+    V: jax.Array, com: jax.Array, S: jax.Array, g0: jax.Array, schedule=DEFAULT_SCHEDULE
+) -> jax.Array:
+    """Final down-directions after rolling from g0.
+
+    V: (K, 3) hull vertices, com: (3,), S: (F, 3) stable face normals with zero rows for
+    unstable or padding faces (see stable_normals).
+    """
     Vc = V - com
     g = g0
     for eta, steps in schedule:
-        g = jax.lax.fori_loop(0, steps, lambda _, x, eta=eta: _step(x, Vc, eta), g)
+        g = jax.lax.fori_loop(0, steps, lambda _, x, eta=eta: _step(x, Vc, S, eta), g)
     return g
+
+
+def stable_normals(body: Body) -> np.ndarray:
+    """body.normals with the rows of unstable faces zeroed, for settle and face_probs."""
+    return body.normals * body.stable[:, None]
 
 
 # long coarse stage for the few starts that begin on a barely-unstable face
@@ -76,24 +97,28 @@ def face_probs(
     g0: jax.Array,
     schedule=DEFAULT_SCHEDULE,
     settle_tol_deg: float = 5.0,
-) -> tuple[jax.Array, jax.Array]:
-    """Probability of resting on each face, and the fraction of samples that did not settle.
+) -> tuple[jax.Array, jax.Array, jax.Array]:
+    """Probability of resting on each face, plus two convergence diagnostics.
 
     normals: (F, 3) unit outward face normals; padding rows of zeros get probability 0.
     dest: (F,) int, the stable face each face's mass ends on (itself if stable), from
-    roll_on_map. Samples that run out of steps near an unstable face are forwarded through it.
+    roll_on_map; padding rows map to themselves.
 
-    "Unsettled" counts samples whose final direction is not within settle_tol_deg of a stable
-    face normal (including forwarded ones). It is a convergence diagnostic for the schedule:
-    their mass is still assigned, to the nearest face's destination.
+    Returns (p, far, forwarded):
+    - far: fraction of samples not within settle_tol_deg of any face normal when the steps ran
+      out. Their mass goes to the nearest face (and on through dest). A large value means the
+      schedule is too short for the shape.
+    - forwarded: fraction whose nearest face was unstable, so their mass was moved on through
+      dest. Expected for shapes with unstable faces; it is not an error by itself.
     """
-    g = settle(V, com, g0, schedule)
+    S = normals * (dest == jnp.arange(normals.shape[0]))[:, None]
+    g = settle(V, com, S, g0, schedule)
     c = g @ normals.T
     face = jnp.argmax(c, axis=1)
     p = jnp.zeros(normals.shape[0]).at[dest[face]].add(1.0) / g.shape[0]
-    far = jnp.max(c, axis=1) < jnp.cos(jnp.deg2rad(settle_tol_deg))
-    unsettled = jnp.mean(far | (dest[face] != face))
-    return p, unsettled
+    far = jnp.mean(jnp.max(c, axis=1) < jnp.cos(jnp.deg2rad(settle_tol_deg)))
+    forwarded = jnp.mean(dest[face] != face)
+    return p, far, forwarded
 
 
 @partial(jax.jit, static_argnames=("schedule", "settle_tol_deg"))
@@ -105,7 +130,7 @@ def face_probs_batch(
     g0: jax.Array,
     schedule=DEFAULT_SCHEDULE,
     settle_tol_deg: float = 5.0,
-) -> tuple[jax.Array, jax.Array]:
+) -> tuple[jax.Array, jax.Array, jax.Array]:
     """face_probs over a batch of shapes: V (B, K, 3), com (B, 3), normals (B, F, 3), dest (B, F).
 
     Use pad_bodies to bring shapes to a common K and F: vertex lists are padded by repeating a
@@ -116,11 +141,12 @@ def face_probs_batch(
     )
 
 
-def roll_on_map(body: Body, schedule=ROLL_ON_SCHEDULE) -> np.ndarray:
+def roll_on_map(body: Body, schedule=ROLL_ON_SCHEDULE, arrive_tol_deg: float = 1.0) -> np.ndarray:
     """dest[f]: the stable face a body resting on face f ends up on (f itself if stable).
 
     From each unstable face the flow is started just off its normal in the tipping direction
-    and run to the end; the nearest stable face normal is the destination.
+    and run to the end; it must arrive within arrive_tol_deg of a stable face normal, which is
+    the destination. Raises ValueError if the body has no stable face or a flow does not arrive.
     """
     F = len(body.normals)
     dest = np.arange(F)
@@ -131,20 +157,36 @@ def roll_on_map(body: Body, schedule=ROLL_ON_SCHEDULE) -> np.ndarray:
         raise ValueError("body has no stable face")
     g0 = body.normals[un] + 1e-3 * body.tip[un]
     g0 /= np.linalg.norm(g0, axis=1, keepdims=True)
+    S = stable_normals(body)
     g = np.asarray(
-        settle(jnp.asarray(body.vertices), jnp.asarray(body.com), jnp.asarray(g0), schedule)
+        settle(
+            jnp.asarray(body.vertices),
+            jnp.asarray(body.com),
+            jnp.asarray(S),
+            jnp.asarray(g0),
+            schedule,
+        ),
+        dtype=np.float64,
     )
     c = g @ body.normals.T
     c[:, ~body.stable] = -np.inf
-    dest[un] = np.argmax(c, axis=1)
+    k = np.argmax(c, axis=1)
+    if np.any(c[np.arange(len(un)), k] < np.cos(np.radians(arrive_tol_deg))):
+        raise ValueError("roll-on flow from an unstable face did not reach a stable face")
+    dest[un] = k
     return dest
 
 
 def resting_probs(
     body: Body, samples: int = 200_000, schedule=DEFAULT_SCHEDULE, settle_tol_deg: float = 5.0
-) -> tuple[np.ndarray, float]:
-    """Probability of resting on each face of body (unstable faces get 0), and unsettled."""
-    p, u = face_probs(
+) -> tuple[np.ndarray, float, float]:
+    """Per-face resting probabilities of body (unstable faces get 0), far, forwarded.
+
+    See face_probs for the two diagnostics. Faces with a tipping margin below
+    MIN_RELIABLE_MARGIN (body.margin) are resolved only approximately: check them against a
+    longer, finer schedule.
+    """
+    p, far, fwd = face_probs(
         jnp.asarray(body.vertices),
         jnp.asarray(body.com),
         jnp.asarray(body.normals),
@@ -153,7 +195,7 @@ def resting_probs(
         schedule,
         settle_tol_deg,
     )
-    return np.asarray(p, dtype=np.float64), float(u)
+    return np.asarray(p, dtype=np.float64), float(far), float(fwd)
 
 
 def pad_bodies(bodies: list[Body], dests: list[np.ndarray], size: int | None = None):

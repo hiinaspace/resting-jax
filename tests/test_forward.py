@@ -5,6 +5,7 @@ import trimesh
 
 from resting_jax.forward import (
     FAST_SCHEDULE,
+    MIN_RELIABLE_MARGIN,
     face_probs_batch,
     fib_sphere,
     pad_bodies,
@@ -17,8 +18,12 @@ from resting_jax.shapes import body_from_mesh, slab_polytope
 RHOMBIC = np.array([[1, 1, 0], [1, -1, 0], [1, 0, 1], [1, 0, -1], [0, 1, 1], [0, 1, -1]], float)
 
 
+REF_SCHEDULE = ((3e-4, 25000), (5e-5, 2000))  # slow, fine-stepped reference
+
+
 def probs(body, schedule=FAST_SCHEDULE):
-    return resting_probs(body, 20_000, schedule)
+    p, far, _ = resting_probs(body, 20_000, schedule)
+    return p, far
 
 
 def obtuse_prism():
@@ -72,7 +77,7 @@ def test_unstable_face_gets_no_mass_and_rolls_on():
     dest = roll_on_map(body)
     assert body.stable[dest[slope]]
     for schedule in (FAST_SCHEDULE, None):
-        p, _ = resting_probs(body, 20_000, schedule) if schedule else resting_probs(body, 20_000)
+        p, _, _ = resting_probs(body, 20_000, schedule) if schedule else resting_probs(body, 20_000)
         assert p[slope] == 0
         assert abs(p.sum() - 1) < 1e-6  # float32 accumulation
 
@@ -94,7 +99,7 @@ def test_batch_with_padding_matches_single():
     assert len({len(b.vertices) for b in bodies}) > 1 and len({len(b.normals) for b in bodies}) > 1
     g = jnp.asarray(fib_sphere(20_000))
     V, C, N, D = pad_bodies(bodies, [roll_on_map(b) for b in bodies], size=6)
-    pb, _ = face_probs_batch(*map(jnp.asarray, (V, C, N, D)), g, FAST_SCHEDULE)
+    pb, _, _ = face_probs_batch(*map(jnp.asarray, (V, C, N, D)), g, FAST_SCHEDULE)
     pb = np.asarray(pb)
     for i, b in enumerate(bodies):
         f = len(b.normals)
@@ -125,3 +130,35 @@ def test_cma_design_improves_loss():
         log=lambda s: None,
     )
     assert r.loss < start / 4
+
+
+def test_cube_margins():
+    body = body_from_mesh(trimesh.creation.box((1, 1, 1)))
+    np.testing.assert_allclose(body.margin, np.pi / 4, atol=1e-9)
+    body = body_from_mesh(trimesh.creation.box((1, 1, 1)), com=np.array([0.4995, 0, 0]))
+    sides = np.abs(body.normals[:, 0]) < 0.5
+    np.testing.assert_allclose(body.margin[sides], np.arctan(0.0005 / 0.5), rtol=1e-6)
+
+
+def test_forwarding_matches_long_reference():
+    body = body_from_mesh(obtuse_prism())
+    p, _, _ = resting_probs(body, 4000)
+    ref, _, _ = resting_probs(body, 4000, REF_SCHEDULE)
+    np.testing.assert_allclose(p, ref, atol=0.003)
+
+
+def test_barely_stable_faces_are_flagged_and_mostly_kept():
+    """Known limitation: four side faces stable by only 1e-3 rad.
+
+    The reference gives each ~0.109. The default schedule resolves them only approximately
+    (~0.104 each in 2026-12; before step capping near stable normals it was ~0.03), so the
+    contract is: they are flagged by margin, and keep most of their mass.
+    """
+    body = body_from_mesh(trimesh.creation.box((1, 1, 1)), com=np.array([0.4995, 0, 0]))
+    sides = np.abs(body.normals[:, 0]) < 0.5
+    assert np.all(body.margin[sides] < MIN_RELIABLE_MARGIN)
+    p, _, _ = resting_probs(body, 4000)
+    ref, _, _ = resting_probs(body, 4000, REF_SCHEDULE)
+    assert np.all(ref[sides] > 0.105)
+    assert np.all(p[sides] > 0.09)
+    assert np.all(np.abs(p[sides] - ref[sides]) < 0.01)

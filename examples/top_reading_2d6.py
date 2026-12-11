@@ -55,7 +55,7 @@ def main():
     x0 = np.r_[np.log([0.9247, 0.8402, 0.7696, 0.7100, 0.8663]), np.zeros(12)]
     r = cma_design(make_body, loss, x0, sigma0=0.03, samples=a.samples, max_gens=a.gens)
     body = make_body(r.x)
-    p, u = resting_probs(body, 400_000)
+    p, far, fwd = resting_probs(body, 400_000)
     n, d = unpack(r.x)
     out = {
         "search_loss": r.loss,
@@ -63,7 +63,9 @@ def main():
         "per_face_x36_plus": (p[:6] * 36).round(3).tolist(),
         "per_face_x36_minus": (p[6:] * 36).round(3).tolist(),
         "target_x36": (TARGET * 36).tolist(),
-        "unsettled": u,
+        "far": far,
+        "forwarded": fwd,
+        "smallest_margin_rad": float(body.margin[body.stable].min()),
         "all_faces_stable": bool(body.stable.all()),
         "normals": n.tolist(),
         "offsets": d.tolist(),
