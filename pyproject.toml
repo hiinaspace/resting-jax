@@ -45,4 +45,4 @@ line-length = 100
 
 [tool.ty.src]
 # the sim scripts need the optional "sim" extra (mujoco), which the pre-commit env lacks
-exclude = ["scripts/roll_sim.py", "scripts/analyze_roll_sim.py"]
+exclude = ["scripts/roll_sim.py", "scripts/analyze_roll_sim.py", "sim", "tests/test_roll_sim.py", "tests/test_roll_core.py"]

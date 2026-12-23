@@ -8,3 +8,5 @@ wheels/
 
 # Virtual environments
 .venv
+sim/build/
+results/launch-memory/runs/
