@@ -334,9 +334,15 @@ def cmd_drop(a):
 def cmd_run(a):
     import mujoco
 
+    Thresholds.lin, Thresholds.ang = a.rest_lin, a.rest_ang
     V, normals, _body = get_shape(a.shape)
     zeta = REST_ZETA[a.rest] if a.rest in REST_ZETA else float(a.rest)
-    xml = mjcf(V, a.dt, a.mu, zeta, damping=a.damping)
+    Vm = (
+        V[np.random.default_rng(a.shuffle_vertices).permutation(len(V))]
+        if a.shuffle_vertices >= 0
+        else V
+    )
+    xml = mjcf(Vm, a.dt, a.mu, zeta, damping=a.damping)
     mjm = mujoco.MjModel.from_xml_string(xml)
     mass = float(mjm.body_mass[1])
     rng = np.random.default_rng(a.seed)
@@ -362,6 +368,7 @@ def cmd_run(a):
         "timeconst": TIMECONST,
         "dt": a.dt,
         "joint_damping": a.damping,
+        "shuffle_vertices": a.shuffle_vertices,
         "tmax": a.tmax,
         "n": a.n,
         "seed": a.seed,
@@ -422,6 +429,11 @@ def main():
     s.add_argument(
         "--damping", type=float, default=0.0, help="free-joint viscous damping (overdamped control)"
     )
+    s.add_argument(
+        "--shuffle-vertices", type=int, default=-1, help="diagnostic: permute the mesh vertex order"
+    )
+    s.add_argument("--rest-lin", type=float, default=Thresholds.lin)
+    s.add_argument("--rest-ang", type=float, default=Thresholds.ang)
     s.add_argument("--tmax", type=float, default=6.0)
     s.add_argument("--out", required=True)
     a = ap.parse_args()

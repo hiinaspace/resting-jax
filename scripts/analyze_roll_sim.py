@@ -76,6 +76,38 @@ def main():
         out.append(
             f"| {r['engine']} | {r['shape']} | {r['protocol']} | {r['mu']} | {e_of.get(r['zeta'], float('nan')):.2f} | {r['dt']:g} | {r['n']} | {r['seed']} | {resolved(r)} | {r['not_at_rest']} | {r['unresolved_alignment']} | {r['sunk']} | {rat} | {chi2:.1f} ({dof}) | {r['rolls_per_s']:.0f} | {r['mean_launch_energy_per_kg_J']:.2f} |"
         )
+    out.append(
+        "\n## 2/12 ratio across the sweep (simulated / quasi-static, 50k rolls each, 95% CI)\n"
+    )
+    out.append("| protocol | mu | restitution | e | warp | cpu |")
+    out.append("|---|---|---|---|---|---|")
+    sw = [
+        r
+        for r in runs
+        if r["shape"] == "die"
+        and r["dt"] == 1.25e-4
+        and r["n"] == 50000
+        and r["seed"] >= 100
+        and not r.get("joint_damping", 0)
+    ]
+    keys = sorted(
+        {(r["protocol"], r["mu"], r["restitution_setting"]) for r in sw},
+        key=lambda k: (
+            ["gentle", "tabletop", "energetic"].index(k[0]),
+            k[1],
+            ["low", "mid", "high"].index(k[2]),
+        ),
+    )
+    for pr, mu, rs_ in keys:
+        cell = {}
+        for r in sw:
+            if (r["protocol"], r["mu"], r["restitution_setting"]) == (pr, mu, rs_):
+                rr, lo, hi = ratio_2_12(r, qs)
+                cell[r["engine"]] = f"{rr:.3f} ({lo:.3f}-{hi:.3f})"
+                e = e_of.get(r["zeta"], float("nan"))
+        out.append(
+            f"| {pr} | {mu} | {rs_} | {e:.2f} | {cell.get('warp', '-')} | {cell.get('cpu', '-')} |"
+        )
     (D / "tables.md").write_text("\n".join(out) + "\n")
 
     import matplotlib
@@ -93,6 +125,7 @@ def main():
         and r["restitution_setting"] == "mid"
         and r["n"] >= 100000
         and r["dt"] == 1.25e-4
+        and r.get("shuffle_vertices", -1) < 0
     ]
     a = ax[0, 0]
     x = np.arange(6)
@@ -121,34 +154,42 @@ def main():
     sweep = [
         r
         for r in runs
-        if r["shape"] == "die" and r["engine"] == "cpu" and r["dt"] == 1.25e-4 and r["n"] == 50000
+        if r["shape"] == "die"
+        and r["dt"] == 1.25e-4
+        and r["n"] == 50000
+        and r["seed"] >= 100
+        and not r.get("joint_damping", 0)
     ]
     cols = {0.3: "tab:blue", 0.6: "tab:green", 1.0: "tab:red"}
     for ai, proto in zip(
         (ax[0, 1], ax[1, 0], ax[1, 1]), ("gentle", "tabletop", "energetic"), strict=True
     ):
-        rs = [r for r in sweep if r["protocol"] == proto]
-        for mu in sorted({r["mu"] for r in rs}):
-            pts = sorted(
-                [(e_of.get(r["zeta"], np.nan), *ratio_2_12(r, qs)) for r in rs if r["mu"] == mu]
-            )
-            e, m, lo, hi = zip(*pts, strict=True)
-            ai.errorbar(
-                e,
-                m,
-                yerr=[np.array(m) - lo, np.array(hi) - m],
-                marker="o",
-                capsize=3,
-                label=f"mu {mu}",
-                color=cols.get(mu),
-            )
+        for eng, mk, ls in (("warp", "o", "-"), ("cpu", "x", "--")):
+            rs = [r for r in sweep if r["protocol"] == proto and r["engine"] == eng]
+            for mu in sorted({r["mu"] for r in rs}):
+                pts = sorted(
+                    [(e_of.get(r["zeta"], np.nan), *ratio_2_12(r, qs)) for r in rs if r["mu"] == mu]
+                )
+                e, m, lo, hi = zip(*pts, strict=True)
+                ai.errorbar(
+                    np.array(e) + (0.008 if eng == "cpu" else 0),
+                    m,
+                    yerr=[np.array(m) - lo, np.array(hi) - m],
+                    marker=mk,
+                    ls=ls,
+                    capsize=3,
+                    label=f"mu {mu} {eng}",
+                    color=cols.get(mu),
+                    alpha=0.9 if eng == "warp" else 0.6,
+                )
         ai.axhline(1, color="k", lw=0.8, ls=":")
         ai.set_xlabel("measured restitution of the contact setting")
         ai.set_ylabel("simulated / quasi-static, 2 and 12 faces")
+        rs = [r for r in sweep if r["protocol"] == proto]
         E = np.mean([r["mean_launch_energy_per_kg_J"] for r in rs]) if rs else float("nan")
         ai.set_title(f"{proto} (mean launch energy {E:.1f} J/kg)")
-        ai.set_ylim(bottom=0)
-        ai.legend(fontsize=8)
+        ai.set_yscale("log")
+        ai.legend(fontsize=6, ncol=2)
     fig.tight_layout()
     fig.savefig(D / "momentum_sim.png", dpi=130)
     print((D / "tables.md").read_text())

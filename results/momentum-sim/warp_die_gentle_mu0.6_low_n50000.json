@@ -1,0 +1,49 @@
+{
+ "shape": "die",
+ "engine": "warp",
+ "protocol": "gentle",
+ "mu": 0.6,
+ "restitution_setting": "low",
+ "zeta": 0.35,
+ "timeconst": 0.004,
+ "dt": 0.000125,
+ "joint_damping": 0.0,
+ "tmax": 6.0,
+ "n": 50000,
+ "seed": 122,
+ "mass_kg": 0.007028592276502341,
+ "scale_diameter_m": 0.028,
+ "counts": [
+  981,
+  1150,
+  2958,
+  6881,
+  9538,
+  3553,
+  963,
+  1105,
+  3055,
+  6921,
+  9492,
+  3403
+ ],
+ "not_at_rest": 0,
+ "unresolved_alignment": 0,
+ "sunk": 0,
+ "rest_time_median_s": 0.5,
+ "rest_time_p99_s": 1.075,
+ "mean_launch_energy_per_kg_J": 0.009810000000000003,
+ "wall_s": 34.16758847236633,
+ "rolls_per_s": 1463.375152754442,
+ "versions": {
+  "mujoco": "4.1.0",
+  "warp": "1.20.0",
+  "mujoco_warp": "4.1.0"
+ },
+ "thresholds": {
+  "lin": 0.01,
+  "ang": 0.3,
+  "sustain": 0.3,
+  "check": 0.025
+ }
+}
