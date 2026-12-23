@@ -3,6 +3,7 @@ results/launch-memory/. Decision rule in plan.md."""
 
 from __future__ import annotations
 
+import functools
 import json
 import sys
 
@@ -39,6 +40,7 @@ class Basins:
         return self.face[self.tree.query(n)[1]]
 
 
+@functools.cache
 def load(engine, arm, e, dt):
     """All seeds of one condition. Of the crossings, keep the 2/12 saddle for every throw and the
     whole ladder for the first seed."""
@@ -51,7 +53,12 @@ def load(engine, arm, e, dt):
         rec, levels = z["rec"], z["levels"]
         lev = int(np.argmin(np.abs(levels - DIE.esc[0] * lm.G)))
         parts.append(
-            (z["face"], z["info"], rec[:, lev, :3].copy(), rec[:50_000] if not parts else None)
+            (
+                z["face"],
+                z["info"],
+                rec[:, lev, :3].copy(),
+                rec[:50_000].copy() if not parts else None,
+            )
         )
     face, info, at = (np.concatenate([p[i] for p in parts]) for i in range(3))
     return {"face": face, "info": info, "saddle": at, "rec": parts[0][3], "levels": levels}
