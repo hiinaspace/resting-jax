@@ -51,3 +51,10 @@ TV of 0.03 would take a few thousand hand rolls to notice; the 2/12 deficit bein
   shallow faces.
 - What survives longest is horizontal kinetic energy, not orientation.
 - The 1 mm release differs from both arms by TV above 0.1.
+
+## Amendment, after seeing the first MuJoCo runs and before any rigid-impact comparison
+
+MuJoCo at the base step gave 2/12 ratios of 1.41 [1.14, 1.73], 1.04 [0.89, 1.22] and 1.24 [1.09, 1.44] at e = 0.39, 0.57
+and 0.74, so 50k throws cannot settle the first and last. The limits stay as they are. Rigid impacts will run 1 million
+throws per arm at the base step (seeds 1 to 5) and 400k at half the step (seeds 1 and 2), at every restitution whatever the
+first seed shows, and the verdict is read from those. MuJoCo stays at 50k per arm and step, as a check on direction and size.
