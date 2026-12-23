@@ -106,13 +106,14 @@ def library():
     return C.CDLL(str(so))
 
 
-def make_params(die, engine, mu, e, dt, stop=True, tmax=10.0):
+def make_params(die, engine, mu, e, dt, stop=True, tmax=10.0, torsion=0.0):
     """(Params, objects that must stay alive while it is used)."""
     esc = np.r_[die.esc, die.esc.max()] * G
     keep = [np.ascontiguousarray(x, float) for x in (die.V, die.N, die.d, esc, die.levels())]
     model = None
     if engine == "mujoco":
-        c = f'condim="3" friction="{mu} 0.005 0.0001" solref="{roll_sim.TIMECONST} {ZETA[e]}" solimp="0.9 0.95 0.0005"'
+        dim = 4 if torsion else 3  # 4 adds friction against spin about the contact normal
+        c = f'condim="{dim}" friction="{mu} {torsion or 0.005} 0.0001" solref="{roll_sim.TIMECONST} {ZETA[e]}" solimp="0.9 0.95 0.0005"'
         I = " ".join(f"{x:.15g}" for x in die.inertia * die.mass)
         balls = "".join(
             f'<geom type="sphere" size="{roll_sim.VERTEX_RADIUS}" mass="0" pos="{x:.15g} {y:.15g} {z:.15g}" {c}/>'
@@ -162,8 +163,8 @@ def launches(die, arm, n, seed=1, ke=KE):
     return q0, v0
 
 
-def simulate(die, q0, v0, engine, mu, e, dt, stop=True, threads=4):
-    p, keep = make_params(die, engine, mu, e, dt, stop)
+def simulate(die, q0, v0, engine, mu, e, dt, stop=True, threads=4, torsion=0.0):
+    p, keep = make_params(die, engine, mu, e, dt, stop, torsion=torsion)
     n, nl = len(q0), len(keep[4])
     face, final = np.zeros(n, np.int32), np.zeros(n, np.int32)
     info = np.zeros((n, 4), np.float32)
@@ -180,12 +181,16 @@ def pairs(face):
 
 def cmd_run(a):
     die = Die()
-    out = OUT / "runs" / f"{a.engine}_{a.arm}_e{a.e}_mu{a.mu}_dt{a.dt:g}_n{a.n}_s{a.seed}.npz"
+    if a.torsion and a.engine != "mujoco":
+        raise SystemExit("--torsion needs --engine mujoco")
+    tag = f"torsion{a.torsion:g}_" if a.torsion else ""
+    name = f"{tag}{a.engine}_{a.arm}_e{a.e}_mu{a.mu}_dt{a.dt:g}_n{a.n}_s{a.seed}.npz"
+    out = OUT / "runs" / name
     if out.exists():
         return print("exists", out.name)
     q0, v0 = launches(die, a.arm, a.n, a.seed)
     t0 = time.time()
-    r = simulate(die, q0, v0, a.engine, a.mu, a.e, a.dt)
+    r = simulate(die, q0, v0, a.engine, a.mu, a.e, a.dt, torsion=a.torsion)
     wall = time.time() - t0
     out.parent.mkdir(parents=True, exist_ok=True)
     meta = {**vars(a), "wall_s": wall, "ke": KE if a.arm != "drop" else 0.0}
@@ -217,6 +222,7 @@ def main():
     s.add_argument("--e", type=float, required=True)
     s.add_argument("--mu", type=float, default=0.5)
     s.add_argument("--dt", type=float, required=True)
+    s.add_argument("--torsion", type=float, default=0.0, help="m: torque limit / normal force")
     s.add_argument("--n", type=int, default=200_000)
     s.add_argument("--seed", type=int, default=1)
     s = sub.add_parser("trapcheck")

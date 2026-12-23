@@ -67,3 +67,10 @@ rotation, like *spin*, but the axis is vertical (*top*) or horizontal in a rando
 rigid impacts, base step. Prediction: top/tumble ratio for 2, 3, 11 and 12 together is above 1.33 at e = 0.39, larger than
 the spin/slide effect of 1.33, and shrinks with restitution. If tumble matches slide within 10%, the memory is vertical
 spin and not spin in general. If top/tumble is within 10% of 1, the grouping misled me.
+
+## Third amendment: is the undamped spin an artefact of point contacts?
+
+A point contact cannot resist spin about its own normal, and that spin turned out to be the carrier. MuJoCo, e = 0.39, 50k
+throws each for *top*, *tumble* and *slide*, with a torsional friction length of 0.2 mm (torque limit = 0.2 mm x normal
+force). That is generous: it corresponds to a contact patch of about 0.6 mm radius at friction 0.5, where a hard plastic
+edge touches over less. If top/slide falls below 1.2, the effect should not be claimed for real dice.
