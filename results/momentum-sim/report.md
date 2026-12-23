@@ -1,7 +1,12 @@
 # Full-momentum simulation of the 2d6 die: does it reproduce the missing 2 and 12?
 
+**Corrected 2026-12-23.** Two faults, neither of which changes the counts below: (1) the restitution labels were wrong. The drop
+test picked a later bounce; the three settings are e = 0.39 / 0.57 / 0.74, not 0.056 / 0.323 / 0.742. (2) MuJoCo's plane-mesh
+contact list is not mirror symmetric (`tests/test_roll_sim.py`), a candidate cause of the +n/-n bias under Controls.
+`roll_sim.py` now uses vertex contacts by default; every run in this directory used `--contact mesh`.
+
 Short answer: yes, and more strongly than the paper saw. With a tumbling throw (tabletop launch, friction 0.5,
-restitution about 0.3) the 2 and 12 faces come up at about 9% of the quasi-static rate (0.092 vs 0.993 on the
+restitution 0.57) the 2 and 12 faces come up at about 9% of the quasi-static rate (0.092 vs 0.993 on the
 x36 scale), roughly one roll in 400 per face instead of one in 36. The 3 and 11 faces drop to 31%, the 4/10 and 7
 faces to about 60%, and the 5/9 and 6/8 faces gain 36% and 65%. Across the sweep the 2/12 ratio stays between 0.02 and
 0.16 for any throw with momentum. Even a release 1 mm above the floor loses 20 to 40% of the 2/12 mass.
@@ -19,14 +24,14 @@ Setup (all in `scripts/roll_sim.py`; tables and figure regenerate with `scripts/
   25 ms), or at 6 s. The resting face is the one whose outward normal best matches straight down; more than 3 degrees off
   counts as unresolved. Not-at-rest and unresolved rolls are left out of the denominators and reported.
 - Bounciness: solref (timeconst 4 ms, damping ratio 0.35 / 0.2 / 0.1). Effective restitution from a drop test of a 24 mm
-  PLA-density sphere from 15 cm onto the same contact settings: **0.056 / 0.323 / 0.742** (low / mid / high), from rebound
-  height (`restitution_dt1.25e-4.json`; halving the step gives 0.058 / 0.327 / 0.744). At dt 0.5 ms the effective
+  PLA-density sphere from 15 cm onto the same contact settings: **0.395 / 0.568 / 0.742** (low / mid / high), from the
+  first rebound height (`restitution_dt1.25e-4.json`; halving the step gives 0.398 / 0.571 / 0.744). At dt 0.5 ms the effective
   restitution is not converged (it moves by up to 0.2 against dt 0.125 ms), which is why the step is this small.
 - Launch protocols (uniform random orientation on SO(3); lowest point at height h; other quantities uniform in the ranges):
   gentle: h = 1 mm, at rest. Tabletop: h 10-20 cm, horizontal speed 0.5-1.5 m/s, spin 10-40 rad/s about a random axis
   (mean launch energy 2.0 J/kg). Energetic: h 25-50 cm, 1.25-3.75 m/s, 25-100 rad/s (7.2 J/kg).
 
-## Main condition (tabletop, mu 0.5, e about 0.32, 200k rolls per engine, seed 1)
+## Main condition (tabletop, mu 0.5, e 0.57, 200k rolls per engine, seed 1)
 
 Probability of each outcome per face, x36 (a fair 2d6 end is 1.0 for a 2 or 12). Antipodal faces are averaged (see the
 asymmetry note below); intervals are 95% Wilson on the averaged count. Quasi-static is `resting_probs` with 1M samples.
@@ -50,7 +55,7 @@ launch protocol and friction, both engines).
 Both engines agree in every one of the 27 cells within their intervals (full table with intervals in `tables.md`).
 MJWarp values:
 
-| protocol | mu | e = 0.06 | e = 0.32 | e = 0.74 |
+| protocol | mu | e = 0.39 | e = 0.57 | e = 0.74 |
 |---|---|---|---|---|
 | gentle | 0.3 | 0.79 | 0.74 | 0.67 |
 | gentle | 0.6 | 0.71 | 0.69 | 0.61 |
@@ -77,7 +82,7 @@ the gentle rows than to the tabletop rows.
   two 12-face histograms 14.1 for 11 dof; 2/12 face counts 259 vs 256. Pass.
 - CPU cross-check: CPU and GPU agree on the pair-averaged distribution within intervals for the main condition (table above)
   and in all 27 sweep cells. Pass.
-- Gentle launch vs quasi-static: **fails as stated.** The undamped gentle launch (100k, mu 0.5, e 0.32) gives 2/12 at 0.68,
+- Gentle launch vs quasi-static: **fails as stated.** The undamped gentle launch (100k, mu 0.5, e 0.57) gives 2/12 at 0.68,
   3/11 at 0.41, 4/10 at 0.72, 5/9 at 1.22 and 6/8 at 1.37 times the quasi-static value. A die released from 1 mm still gains
   kinetic energy rolling off its first vertex or edge, so momentum matters even there. This is not a pipeline fault: a
   diagnostic overdamped control (viscous damping 0.002 N m s/rad on the free joint, same launch, 50k rolls, tighter rest

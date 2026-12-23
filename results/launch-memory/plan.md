@@ -1,0 +1,53 @@
+# Does a throw forget its launch before its outcome is fixed? Plan, written before running
+
+## Critique of the inherited method
+
+The goal is better inference about momentum, not more rolls. Three facts change the method.
+
+1. **The outcome is fixed long before the die stops.** The centre of mass is never lower than the support height h(n), so
+   E >= m g h(n) always. Once E is below the lowest saddle out of face f with the die inside f's well, f is certain. The old
+   runs then simulated the ring-down plus 0.3 s of stillness.
+2. **Final counts alone cannot say why.** The state at each downward energy crossing costs nothing extra and shows when
+   launch information disappears.
+3. **MuJoCo's contact is a spring.** Restitution depends on shape and speed, and must be calibrated. One soft model cannot
+   say whether a result belongs to dice or to the solver.
+
+| Option | Verdict |
+|---|---|
+| MuJoCo rolls | **Keep as the check**, with vertex contacts, stopping at the trap, recording crossings. |
+| Event-driven rigid impacts | **Rewrite as the main tool**, in hybrid form: long steps in flight, small non-smooth steps (Moreau) near the floor. Pure event-driven code stalls when bounces pile up at rest. Restitution is then an input, exactly. |
+| Reduced model near the saddles | **Not yet.** It needs the distribution of states arriving at the saddle, which is what is unknown. If the launch is forgotten, that distribution is universal at given restitution and friction, and a reduced model becomes worth building. |
+| Correcting the quasi-static method | **Same dependency.** A correction using shape and restitution only can work only if the launch is forgotten. |
+
+So this experiment decides whether the two cheaper methods can exist. It is not a substitute for them.
+
+## Design
+
+- **Die:** the JSON design at 28 mm. Friction 0.5. Restitution 0.39 / 0.57 / 0.74.
+- **Launch:** uniform random orientation, lowest point 10 to 20 cm up, kinetic energy 0.5 J/kg (about 150 times the 2/12
+  barrier). Horizontal velocity direction and spin axis are random. The *spin* arm puts 90% of kinetic energy in rotation
+  (about 120 rad/s), the *slide* arm 10% (0.95 m/s). Orientation, height and directions are shared between arms.
+- **Engines:** hard contact, 200k throws per arm; MuJoCo, 50k per arm. Each at a base timestep and at half of it.
+- **Saddle:** the lowest one out of the 2/12 faces. Capture = the share of throws in the 2/12 well when E last falls through
+  the saddle energy, among throws then in either of the two static basins that meet there.
+- **Controls:** a 1 mm release at rest must be told apart from both arms. A subset runs to rest, to check the trap rule.
+  Antipodal faces must agree.
+
+## Decision rule
+
+TV = total variation distance between the arms over the six outcome pairs. R = spin/slide ratio of the 2/12 probability.
+C = the same ratio for capture at the saddle. Intervals are 95%, by bootstrap over throws.
+
+- **Forgets:** upper bound of TV below 0.03, and the intervals of R and C inside [0.80, 1.25].
+- **Remembers:** lower bound of TV above 0.03, or the interval of R or C entirely outside [0.80, 1.25].
+- **Otherwise undecided** at that restitution. The overall answer is yes only if all three restitutions say *forgets*.
+
+TV of 0.03 would take a few thousand hand rolls to notice; the 2/12 deficit being explained is a factor of ten.
+
+## Predictions
+
+- Forgets at 0.57 and 0.74 (70% confident). At 0.39 I am at 55%: fewer bounces separate the launch from the outcome.
+- If a difference shows, the slide arm has fewer 2/12, because leftover horizontal speed keeps the die rolling over
+  shallow faces.
+- What survives longest is horizontal kinetic energy, not orientation.
+- The 1 mm release differs from both arms by TV above 0.1.

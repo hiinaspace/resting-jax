@@ -84,9 +84,22 @@ def dedupe(V, tol=1e-9):
     return np.array(out)
 
 
-def mjcf(V, dt, mu, zeta, shape="mesh", sphere_r=None, damping=0.0):
+VERTEX_RADIUS = 1e-6  # m; radius of the point-like spheres used for vertex contact
+
+
+def mjcf(V, dt, mu, zeta, shape="vertex", sphere_r=None, damping=0.0):
+    """shape "vertex": one tiny sphere per hull vertex, so every penetrating vertex is a contact.
+    shape "mesh": MuJoCo's plane-mesh collider, which drops some penetrating vertices depending
+    on vertex order and so breaks mirror symmetry (tests/test_roll_sim.py). Runs before
+    2026-12-23 used "mesh"."""
     verts = " ".join(f"{x:.9g}" for x in dedupe(V).ravel())
-    if shape == "mesh":
+    if shape == "vertex":
+        contact = f'condim="3" friction="{mu:g} 0.005 0.0001" solref="{TIMECONST:g} {zeta:g}" solimp="0.9 0.95 0.0005"'
+        geom = f'<geom type="mesh" mesh="die" density="{RHO:g}" contype="0" conaffinity="0"/>'
+        for x, y, z in dedupe(V):
+            geom += f'<geom type="sphere" size="{VERTEX_RADIUS:g}" pos="{x:.12g} {y:.12g} {z:.12g}" mass="0" {contact}/>'
+        asset = f'<asset><mesh name="die" vertex="{verts}"/></asset>'
+    elif shape == "mesh":
         geom = f'<geom type="mesh" mesh="die" density="{RHO:g}" condim="3" friction="{mu:g} 0.005 0.0001" solref="{TIMECONST:g} {zeta:g}" solimp="0.9 0.95 0.0005"/>'
         asset = f'<asset><mesh name="die" vertex="{verts}"/></asset>'
     else:
@@ -298,37 +311,32 @@ def cmd_qs(a):
     print(json.dumps(out, indent=1))
 
 
-def cmd_drop(a):
+def drop_restitution(zeta, dt, mu=0.5, height=0.15, r=0.012):
+    """Restitution of each bounce of a PLA-density sphere: sqrt of successive apex heights."""
     import mujoco
 
+    xml = f"""<mujoco><option timestep="{dt}" gravity="0 0 -{G}" cone="elliptic"/>
+    <worldbody><geom type="plane" size="5 5 .1" solref="{TIMECONST} {zeta}" solimp="0.9 0.95 0.0005" friction="{mu} 0.005 0.0001"/>
+    <body pos="0 0 {r + height}"><freejoint/><geom type="sphere" size="{r}" density="{RHO}" solref="{TIMECONST} {zeta}" solimp="0.9 0.95 0.0005" friction="{mu} 0.005 0.0001"/></body></worldbody></mujoco>"""
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    apex, prev = [height], 0.0
+    for _ in range(int(1.5 / dt)):
+        mujoco.mj_step(m, d)
+        if prev > 0 >= d.qvel[2] and d.qpos[2] - r > 1e-3:
+            apex.append(float(d.qpos[2] - r))
+        prev = d.qvel[2]
+    apex = np.array(apex)
+    return np.sqrt(apex[1:] / apex[:-1])
+
+
+def cmd_drop(a):
     res = {}
-    r = 0.012
     for name, zeta in REST_ZETA.items():
-        # sphere of similar mass, dropped from 0.15 m (impact speed ~1.7 m/s), same contact params
-        xml = f"""<mujoco><option timestep="{a.dt}" gravity="0 0 -{G}" cone="elliptic"/>
-        <worldbody><geom type="plane" size="5 5 .1" solref="{TIMECONST} {zeta}" solimp="0.9 0.95 0.0005" friction="{a.mu} 0.005 0.0001"/>
-        <body pos="0 0 {r + 0.15}"><freejoint/><geom type="sphere" size="{r}" density="{RHO}" solref="{TIMECONST} {zeta}" solimp="0.9 0.95 0.0005" friction="{a.mu} 0.005 0.0001"/></body></worldbody></mujoco>"""
-        m = mujoco.MjModel.from_xml_string(xml)
-        d = mujoco.MjData(m)
-        zs = []
-        for _ in range(int(1.2 / a.dt)):
-            mujoco.mj_step(m, d)
-            zs.append((d.qpos[2] - r, d.qvel[2]))
-        z = np.array(zs)
-        i = int(np.argmin(np.abs(z[:, 0])[: int(0.4 / a.dt)]))  # first touchdown
-        vin = z[:i, 1].min()
-        post = z[i + 5 :]
-        top = post[:, 0].max()
-        e_h = float(np.sqrt(max(top, 0) / 0.15))  # from rebound height
-        vout = post[:, 1].max()
-        res[name] = {
-            "zeta": zeta,
-            "e_height": e_h,
-            "e_velocity": float(-vout / vin),
-            "v_in": float(vin),
-        }
+        e = drop_restitution(zeta, a.dt, a.mu)
+        res[name] = {"zeta": zeta, "e": float(e[0]), "e_per_bounce": e.round(4).tolist()}
         print(name, res[name])
-    Path(a.out).write_text(json.dumps(res, indent=1))
+    Path(a.out).write_text(json.dumps(res, indent=1) + "\n")
 
 
 def cmd_run(a):
@@ -342,7 +350,7 @@ def cmd_run(a):
         if a.shuffle_vertices >= 0
         else V
     )
-    xml = mjcf(Vm, a.dt, a.mu, zeta, damping=a.damping)
+    xml = mjcf(Vm, a.dt, a.mu, zeta, shape=a.contact, damping=a.damping)
     mjm = mujoco.MjModel.from_xml_string(xml)
     mass = float(mjm.body_mass[1])
     rng = np.random.default_rng(a.seed)
@@ -368,6 +376,7 @@ def cmd_run(a):
         "timeconst": TIMECONST,
         "dt": a.dt,
         "joint_damping": a.damping,
+        "contact": a.contact,
         "shuffle_vertices": a.shuffle_vertices,
         "tmax": a.tmax,
         "n": a.n,
@@ -420,6 +429,7 @@ def main():
     s = sub.add_parser("run")
     s.add_argument("--shape", choices=["die", "cube"], default="die")
     s.add_argument("--engine", choices=["warp", "cpu"], default="warp")
+    s.add_argument("--contact", choices=["vertex", "mesh"], default="vertex")
     s.add_argument("--protocol", choices=list(PROTOCOLS), default="tabletop")
     s.add_argument("--mu", type=float, default=0.5)
     s.add_argument("--rest", default="mid")

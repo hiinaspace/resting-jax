@@ -35,7 +35,7 @@ def load():
         r["file"] = f.name
         runs.append(r)
     rest = json.loads((D / "restitution_dt1.25e-4.json").read_text())
-    return qs, runs, {v["zeta"]: v["e_height"] for v in rest.values()}
+    return qs, runs, {v["zeta"]: v["e"] for v in rest.values()}
 
 
 def resolved(r):
@@ -149,7 +149,7 @@ def main():
         )
     a.set_xticks(x, LABELS)
     a.set_ylabel("probability per face x 36")
-    a.set_title("Main condition: tabletop, mu 0.5, e about 0.3")
+    a.set_title("Main condition: tabletop, mu 0.5, e 0.57")
     a.legend(fontsize=7)
     sweep = [
         r
