@@ -1,0 +1,42 @@
+{
+ "shape": "cube",
+ "engine": "cpu",
+ "protocol": "tabletop",
+ "mu": 0.5,
+ "restitution_setting": "mid",
+ "zeta": 0.2,
+ "timeconst": 0.004,
+ "dt": 0.000125,
+ "tmax": 6.0,
+ "n": 100000,
+ "seed": 11,
+ "mass_kg": 0.0050790407237244,
+ "scale_diameter_m": 0.016,
+ "counts": [
+  16686,
+  16775,
+  16652,
+  16603,
+  16703,
+  16581
+ ],
+ "not_at_rest": 0,
+ "unresolved_alignment": 0,
+ "sunk": 0,
+ "rest_time_median_s": 1.125,
+ "rest_time_p99_s": 1.6500000000000001,
+ "mean_launch_energy_per_kg_J": 2.029327385826115,
+ "wall_s": 167.11939907073975,
+ "rolls_per_s": 598.3745786308814,
+ "versions": {
+  "mujoco": "4.1.0",
+  "warp": "1.20.0",
+  "mujoco_warp": "4.1.0"
+ },
+ "thresholds": {
+  "lin": 0.01,
+  "ang": 0.3,
+  "sustain": 0.3,
+  "check": 0.025
+ }
+}

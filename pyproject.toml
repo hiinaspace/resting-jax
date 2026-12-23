@@ -16,6 +16,11 @@ dependencies = [
 
 [project.optional-dependencies]
 cuda = ["jax[cuda12]>=0.4.30"]
+sim = [
+    "matplotlib>=3.11.2",
+    "mujoco>=4.1.0",
+    "mujoco-warp>=4.1.0",
+]
 
 [project.scripts]
 resting-jax = "resting_jax.cli:main"
@@ -37,3 +42,7 @@ filterwarnings = ["ignore:Could not import matplotlib:UserWarning"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ty.src]
+# the sim scripts need the optional "sim" extra (mujoco), which the pre-commit env lacks
+exclude = ["scripts/roll_sim.py", "scripts/analyze_roll_sim.py"]
