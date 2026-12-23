@@ -220,6 +220,28 @@ def main():
                 }
             )
 
+    def shallow_ratio(name_a, name_b):
+        k, n = zip(
+            *(
+                (np.isin(f % 6, (0, 1)).sum(), len(f))
+                for f in (
+                    np.load(lm.OUT / "runs" / f"{x}_e0.39_mu0.5_dt0.000125_n50000_s1.npz")["face"]
+                    for x in (name_a, name_b)
+                )
+            ),
+            strict=True,
+        )
+        r = float(k[0] / n[0] / (k[1] / n[1]))
+        half = 1.96 * np.sqrt(1 / k[0] - 1 / n[0] + 1 / k[1] - 1 / n[1])
+        return [r, r * np.exp(-half), r * np.exp(half)]
+
+    t = "torsion0.0002_mujoco"
+    out["mujoco_axis_e0.39"] = {
+        "top/slide": shallow_ratio("mujoco_top", "mujoco_slide"),
+        "top/slide, torsional friction": shallow_ratio(f"{t}_top", f"{t}_slide"),
+        "tumble/slide, torsional friction": shallow_ratio(f"{t}_tumble", f"{t}_slide"),
+    }
+
     if lad:
         x = (lad["levels"] - DIE.esc[0] * lm.G) / unit
         out["ladder_excess"] = x.tolist()

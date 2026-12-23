@@ -28,3 +28,5 @@ for seed in 3 4 5; do
     for arm in spin slide; do run --arm $arm --e $e --dt 1e-4 --seed $seed; done
   done
 done
+for arm in top tumble slide; do run --engine mujoco --arm $arm --e 0.39 --dt 1.25e-4 --n 50000 --torsion 2e-4; done
+run --engine mujoco --arm top --e 0.39 --dt 1.25e-4 --n 50000
