@@ -23,12 +23,15 @@ rng = np.random.default_rng(12345)
 class Basins:
     """Static basin of a direction, by nearest neighbour in a dense labelled cloud."""
 
-    def __init__(self, n=400_000):
+    def __init__(self, n=200_000):
         i = np.arange(n) + 0.5
         z = 1 - 2 * i / n
         ph, r = i * np.pi * (3 - np.sqrt(5)), np.sqrt(1 - z * z)
         self.P = np.c_[r * np.cos(ph), r * np.sin(ph), z]
-        self.face = np.concatenate([DIE.basin(b) for b in np.array_split(self.P, 20)])
+        cache = lm.HERE / "build" / f"basins_{n}.npy"
+        if not cache.exists():
+            np.save(cache, np.concatenate([DIE.basin(b) for b in np.array_split(self.P, 20)]))
+        self.face = np.load(cache)
         self.h = (self.P @ DIE.V.T).max(axis=1)
         self.tree = cKDTree(self.P)
 
@@ -37,11 +40,21 @@ class Basins:
 
 
 def load(engine, arm, e, dt):
-    hits = list((lm.OUT / "runs").glob(f"{engine}_{arm}_e{e}_mu0.5_dt{dt:g}_n*_s1.npz"))
+    """All seeds of one condition. Of the crossings, keep the 2/12 saddle for every throw and the
+    whole ladder for the first seed."""
+    hits = sorted((lm.OUT / "runs").glob(f"{engine}_{arm}_e{e}_mu0.5_dt{dt:g}_n*_s*.npz"))
     if not hits:
         return None
-    z = np.load(hits[0])
-    return {k: z[k] for k in ("face", "info", "rec", "levels")}
+    parts = []
+    for h in hits:
+        z = np.load(h)
+        rec, levels = z["rec"], z["levels"]
+        lev = int(np.argmin(np.abs(levels - DIE.esc[0] * lm.G)))
+        parts.append(
+            (z["face"], z["info"], rec[:, lev, :3].copy(), rec[:50_000] if not parts else None)
+        )
+    face, info, at = (np.concatenate([p[i] for p in parts]) for i in range(3))
+    return {"face": face, "info": info, "saddle": at, "rec": parts[0][3], "levels": levels}
 
 
 def tv(p, q):
@@ -72,11 +85,11 @@ def compare_counts(a, b):
     }
 
 
-def capture(r, basins, level):
+def capture(r, basins):
     """At the last fall through the lowest 2/12 saddle: (throws in the two basins that meet
     there, those of them inside the 2/12 well)."""
     _, f, g, _ = next(s for s in DIE.saddles if 0 in s[1:3])
-    at = basins(r["rec"][:, level, :3])
+    at = basins(r["saddle"])
     near = np.isin(at % 6, (f % 6, g % 6)) & (
         np.isin(at, (f, g)) | np.isin(at, ((f + 6) % 12, (g + 6) % 12))
     )
@@ -137,10 +150,9 @@ def main():
                 a, b = load(engine, "spin", e, dt), load(engine, "slide", e, dt)
                 if a is None or b is None:
                     continue
-                lev = int(np.argmin(np.abs(a["levels"] - DIE.esc[0] * lm.G)))
                 pa, pb = lm.pairs(a["face"]), lm.pairs(b["face"])
                 c = compare_counts(pa, pb)
-                (na, ka, xa), (nb, kb, xb) = capture(a, basins, lev), capture(b, basins, lev)
+                (na, ka, xa), (nb, kb, xb) = capture(a, basins), capture(b, basins)
                 ra = rng.binomial(na, ka / na, BOOT) / na
                 rb = rng.binomial(nb, kb / nb, BOOT) / nb
                 c |= {
