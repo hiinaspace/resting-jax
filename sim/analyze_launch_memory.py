@@ -199,6 +199,27 @@ def main():
         "well_share_models": occupancy_models(basins, DIE.esc[0]),
     }
 
+    out["axis"] = []  # odds of 2, 3, 11 or 12 relative to slide, rigid, base step
+    for e in lm.ZETA:
+        for arm in ("spin", "top", "tumble"):
+            a, b = (load("rigid", k, e, 1e-4) for k in (arm, "slide"))
+            if a is None:
+                continue
+            (ka, na), (kb, nb) = (
+                (np.isin(r["face"] % 6, (0, 1)).sum(), len(r["face"])) for r in (a, b)
+            )
+            r = float(ka / na / (kb / nb))
+            half = 1.96 * np.sqrt(1 / ka - 1 / na + 1 / kb - 1 / nb)
+            out["axis"].append(
+                {
+                    "arm": arm,
+                    "e": e,
+                    "ratio": r,
+                    "ci": [r * np.exp(-half), r * np.exp(half)],
+                    "x36": (18 * lm.pairs(a["face"]) / na).tolist(),
+                }
+            )
+
     if lad:
         x = (lad["levels"] - DIE.esc[0] * lm.G) / unit
         out["ladder_excess"] = x.tolist()
@@ -247,7 +268,22 @@ def tables(o):
 
 
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
+
+
+BELOW = {
+    "frameon": False,
+    "fontsize": 8,
+    "labelcolor": MUTED,
+    "loc": "upper center",
+    "bbox_to_anchor": (0.5, -0.1),
+    "ncol": 2,
+}
+
+
+def point(ax, x, y, ci, col, hollow, label=None):
+    ax.plot([x, x], ci, color=col, lw=2, solid_capstyle="round")
+    ax.plot(x, y, "o", ms=7, color=col, mfc="white" if hollow else col, mew=1.6, label=label)
 
 
 def style(ax, title):
@@ -262,66 +298,63 @@ def style(ax, title):
 def figures(o):
     plt.rcParams["font.family"] = "DejaVu Sans"
     rows = o["rows"]
-    # 1: effect sizes against the decision limits
-    fig, ax = plt.subplots(1, 3, figsize=(11, 3.4), constrained_layout=True)
-    kinds = [("rigid", 0), ("rigid", 1), ("mujoco", 0), ("mujoco", 1)]
+    # 1: effect sizes against the decision limits, and the spin-axis test
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.8), constrained_layout=True)
     names = {
         ("rigid", 0): "rigid impacts",
-        ("rigid", 1): "rigid, half step",
+        ("rigid", 1): "rigid impacts, half step",
         ("mujoco", 0): "MuJoCo",
         ("mujoco", 1): "MuJoCo, half step",
     }
-    dts = {k: sorted({r["dt"] for r in rows if r["engine"] == k}, reverse=True) for k, _ in kinds}
+    dts = {k: sorted({r["dt"] for r in rows if r["engine"] == k}, reverse=True) for k, _ in names}
     spec = [
-        ("tv", "tv_ci", "Total variation between the arms"),
+        ("tv", "tv_ci", "Total variation, spin vs slide"),
         ("ratio_2_12", "ratio_2_12_ci", "2/12 probability, spin / slide"),
-        ("capture_ratio", "capture_ratio_ci", "Capture at the 2/12 saddle, spin / slide"),
     ]
     for p, (k, kc, title) in enumerate(spec):
         style(ax[p], title)
-        for j, (eng, h) in enumerate(kinds):
-            for i, e in enumerate(lm.ZETA):
-                r = [
-                    r
-                    for r in rows
-                    if r["engine"] == eng and r["e"] == e and dts[eng][h : h + 1] == [r["dt"]]
-                ]
-                if not r:
-                    continue
-                r, col = r[0], BLUE if eng == "rigid" else ORANGE
-                x = i + (j - 1.5) * 0.16
-                ax[p].plot([x, x], r[kc], color=col, lw=2, solid_capstyle="round")
-                ax[p].plot(
-                    x,
-                    r[k],
-                    "o",
-                    ms=7,
-                    color=col,
-                    mfc="white" if h else col,
-                    mew=1.6,
-                    label=names[eng, h] if i == 0 else None,
-                )
-        ax[p].set_xticks(range(3), [f"e = {e}" for e in lm.ZETA])
+        for r in rows:
+            half = dts[r["engine"]].index(r["dt"])
+            j = list(names).index((r["engine"], half))
+            i = list(lm.ZETA).index(r["e"])
+            point(ax[p], i + (j - 1.5) * 0.16, r[k], r[kc], BLUE if j < 2 else ORANGE, half)
         for y in [TV_MAX] if k == "tv" else RATIO:
             ax[p].axhline(y, color=MUTED, lw=1.5, ls=(0, (4, 3)), zorder=0)
-        if k == "tv":
-            ax[p].set_ylim(0, max(0.036, 1.15 * max(r["tv_ci"][1] for r in rows)))
-            ax[p].text(2.45, TV_MAX, "limit 0.03", ha="right", va="bottom", fontsize=8, color=MUTED)
-        else:
-            ax[p].text(
-                2.45, 1.25, "limits 0.80, 1.25", ha="right", va="bottom", fontsize=8, color=MUTED
-            )
-            ax[p].axhline(1, color=GRID, lw=1.2, zorder=0)
-    ax[0].legend(
-        frameon=False, fontsize=8, labelcolor=MUTED, loc="upper left", bbox_to_anchor=(0, 0.8)
-    )
+            ax[p].text(2.75, y, f"limit {y:.2f}", ha="right", va="bottom", fontsize=8, color=MUTED)
+    ax[0].set_ylim(0, 0.034)
+    ax[1].axhline(1, color=MUTED, lw=0.8, zorder=0)
+    ax[1].set_ylim(0.7, None)
+    handles = [
+        plt.Line2D([], [], marker="o", ms=7, mew=1.6, lw=2, color=c, mfc="white" if h else c)
+        for c, h in ((BLUE, 0), (BLUE, 1), (ORANGE, 0), (ORANGE, 1))
+    ]
+    ax[0].legend(handles, names.values(), **BELOW)
+    style(ax[2], "2, 3, 11 or 12, relative to slide")
+    arms = [
+        ("top", AQUA, "spin axis vertical"),
+        ("spin", BLUE, "spin axis random"),
+        ("tumble", YELLOW, "spin axis horizontal"),
+    ]
+    for j, (arm, col, name) in enumerate(arms):
+        for i, e in enumerate(lm.ZETA):
+            if [arm, e] in [[x["arm"], x["e"]] for x in o["axis"]]:
+                r = next(x for x in o["axis"] if x["arm"] == arm and x["e"] == e)
+                point(
+                    ax[2], i + (j - 1) * 0.2, r["ratio"], r["ci"], col, 0, name if i == 0 else None
+                )
+    ax[2].axhline(1, color=MUTED, lw=0.8, zorder=0)
+    if o["axis"]:
+        ax[2].legend(**BELOW)
+    for a in ax:
+        a.set_xticks(range(3), [f"e = {e}" for e in lm.ZETA])
+        a.set_xlim(-0.5, 2.8)
     fig.savefig(lm.OUT / "effect.png", dpi=160)
     # 2: what is remembered as energy falls
     if "ladder" not in o:
         return
     x = np.array(o["ladder_excess"])
     keep = x > 0.02
-    fig, ax = plt.subplots(1, 3, figsize=(11, 3.4), constrained_layout=True, sharey=True)
+    fig, ax = plt.subplots(1, 3, figsize=(11, 3.6), constrained_layout=True, sharey=True)
     for p, (e, r) in enumerate(o["ladder"].items()):
         style(ax[p], f"e = {e}")
         for key, col, name in (
@@ -340,7 +373,14 @@ def figures(o):
         )
     ax[0].set_ylabel("difference between the arms (0 to 1)", fontsize=8, color=MUTED)
     ax[0].set_ylim(0, None)
-    ax[2].legend(frameon=False, fontsize=8, labelcolor=MUTED)
+    fig.legend(
+        *ax[0].get_legend_handles_labels(),
+        frameon=False,
+        fontsize=8,
+        labelcolor=MUTED,
+        loc="outside lower center",
+        ncol=3,
+    )
     fig.savefig(lm.OUT / "memory.png", dpi=160)
 
 
