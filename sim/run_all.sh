@@ -30,3 +30,4 @@ for seed in 3 4 5; do
 done
 for arm in top tumble slide; do run --engine mujoco --arm $arm --e 0.39 --dt 1.25e-4 --n 50000 --torsion 2e-4; done
 run --engine mujoco --arm top --e 0.39 --dt 1.25e-4 --n 50000
+for e in 0.57 0.39 0.74; do run --arm top --e $e --dt 5e-5; done

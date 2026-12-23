@@ -74,3 +74,9 @@ A point contact cannot resist spin about its own normal, and that spin turned ou
 throws each for *top*, *tumble* and *slide*, with a torsional friction length of 0.2 mm (torque limit = 0.2 mm x normal
 force). That is generous: it corresponds to a contact patch of about 0.6 mm radius at friction 0.5, where a hard plastic
 edge touches over less. If top/slide falls below 1.2, the effect should not be claimed for real dice.
+
+## Fourth amendment, after an independent review of the draft report
+
+The review pointed out that *top* against *slide* is a stronger launch contrast than the planned pair, and passes "remembers" at
+e = 0.57 at the base step (2/12 ratio 1.54 [1.45, 1.63]). It had no half-step check. Run *top* at half the step, 200k throws at
+each restitution, against the existing 400k half-step slides, under the same decision rule.

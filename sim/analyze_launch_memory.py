@@ -199,10 +199,10 @@ def main():
         "well_share_models": occupancy_models(basins, DIE.esc[0]),
     }
 
-    out["axis"] = []  # odds of 2, 3, 11 or 12 relative to slide, rigid, base step
+    out["axis"] = []  # odds of 2, 3, 11 or 12 relative to slide, rigid
     for e in lm.ZETA:
-        for arm in ("spin", "top", "tumble"):
-            a, b = (load("rigid", k, e, 1e-4) for k in (arm, "slide"))
+        for arm, dt in (("spin", 1e-4), ("top", 1e-4), ("tumble", 1e-4), ("top", 5e-5)):
+            a, b = (load("rigid", k, e, dt) for k in (arm, "slide"))
             if a is None:
                 continue
             (ka, na), (kb, nb) = (
@@ -213,10 +213,12 @@ def main():
             out["axis"].append(
                 {
                     "arm": arm,
+                    "dt": dt,
                     "e": e,
                     "ratio": r,
                     "ci": [r * np.exp(-half), r * np.exp(half)],
                     "x36": (18 * lm.pairs(a["face"]) / na).tolist(),
+                    **compare_counts(lm.pairs(a["face"]), lm.pairs(b["face"])),
                 }
             )
 
@@ -360,7 +362,9 @@ def figures(o):
     for j, (arm, col, name) in enumerate(arms):
         for i, e in enumerate(lm.ZETA):
             if [arm, e] in [[x["arm"], x["e"]] for x in o["axis"]]:
-                r = next(x for x in o["axis"] if x["arm"] == arm and x["e"] == e)
+                r = next(
+                    x for x in o["axis"] if x["arm"] == arm and x["e"] == e and x["dt"] == 1e-4
+                )
                 point(
                     ax[2], i + (j - 1) * 0.2, r["ratio"], r["ci"], col, 0, name if i == 0 else None
                 )
