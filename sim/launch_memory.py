@@ -1,6 +1,6 @@
 """Does a throw forget how it was launched before its outcome is fixed?
 
-  launch_memory.py run --engine rigid|mujoco --arm spin|slide|drop --e 0.57 --dt 2e-5 --n 200000
+  launch_memory.py run --engine rigid|mujoco --arm spin|slide|drop|top|tumble --e 0.57 --dt 2e-5 --n 200000
   launch_memory.py trapcheck       the trap rule against rolls simulated to rest
 
 Results go to results/launch-memory/runs/<name>.npz: outcomes and the state at each downward
@@ -144,12 +144,17 @@ def launches(die, arm, n, seed=1, ke=KE):
     phi = rng.uniform(0, 2 * np.pi, n)
     axis = rng.normal(size=(n, 3))
     axis /= np.linalg.norm(axis, axis=1, keepdims=True)
-    share = {"spin": 0.9, "slide": 0.1, "drop": 0.0}[arm]  # of kinetic energy in rotation
+    share = {"slide": 0.1, "drop": 0.0}.get(arm, 0.9)  # of kinetic energy in rotation
     if arm == "drop":
         ke, height = 0.0, np.full(n, 0.001)
     low = np.concatenate(
         [(roll_sim.quat_to_mat(b)[:, 2] @ die.V.T).min(axis=1) for b in np.array_split(q, 50)]
     )
+    if arm in ("top", "tumble"):  # spin axis vertical, or horizontal in a random direction
+        world = np.c_[np.zeros((n, 2)), np.sign(axis[:, 2])]
+        if arm == "tumble":
+            world = np.c_[axis[:, :2] / np.linalg.norm(axis[:, :2], axis=1)[:, None], np.zeros(n)]
+        axis = np.einsum("nji,nj->ni", roll_sim.quat_to_mat(q), world)
     speed = np.sqrt(2 * ke * (1 - share))
     omega = np.sqrt(2 * ke * share / (axis**2 @ die.inertia))
     q0 = np.c_[np.zeros((n, 2)), height - low, q]
@@ -208,7 +213,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("run")
     s.add_argument("--engine", choices=["rigid", "mujoco"], default="rigid")
-    s.add_argument("--arm", choices=["spin", "slide", "drop"], required=True)
+    s.add_argument("--arm", choices=["spin", "slide", "drop", "top", "tumble"], required=True)
     s.add_argument("--e", type=float, required=True)
     s.add_argument("--mu", type=float, default=0.5)
     s.add_argument("--dt", type=float, required=True)

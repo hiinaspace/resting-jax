@@ -13,6 +13,9 @@ for seed in 1 2; do
   done
 done
 for e in 0.39 0.57 0.74; do
+  for arm in top tumble; do run --arm $arm --e $e --dt 1e-4; done
+done
+for e in 0.39 0.57 0.74; do
   for arm in spin slide; do run --engine mujoco --arm $arm --e $e --dt 6.25e-5 --n 50000; done
 done
 for seed in 1 2; do

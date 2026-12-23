@@ -58,3 +58,12 @@ MuJoCo at the base step gave 2/12 ratios of 1.41 [1.14, 1.73], 1.04 [0.89, 1.22]
 and 0.74, so 50k throws cannot settle the first and last. The limits stay as they are. Rigid impacts will run 1 million
 throws per arm at the base step (seeds 1 to 5) and 400k at half the step (seeds 1 and 2), at every restitution whatever the
 first seed shows, and the verdict is read from those. MuJoCo stays at 50k per arm and step, as a check on direction and size.
+
+## Second amendment: a direct test of what carries the memory
+
+Exploratory grouping of seed 1 (`sim/memory_carrier.py`) says vertical-axis spin explains the whole launch effect, and
+horizontal motion, my original prediction, does not. Test by intervention: two new arms with 90% of kinetic energy in
+rotation, like *spin*, but the axis is vertical (*top*) or horizontal in a random direction (*tumble*). 200k throws each,
+rigid impacts, base step. Prediction: top/tumble ratio for 2, 3, 11 and 12 together is above 1.33 at e = 0.39, larger than
+the spin/slide effect of 1.33, and shrinks with restitution. If tumble matches slide within 10%, the memory is vertical
+spin and not spin in general. If top/tumble is within 10% of 1, the grouping misled me.
