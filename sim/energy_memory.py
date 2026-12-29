@@ -34,14 +34,15 @@ def launches(d, arm, scale, n, seed):
 
 def main():
     e, arm, scale, n, dt, cfl, seed = sys.argv[1:8]
+    mu, tmax = (float(x) for x in (sys.argv[8:] or (0.5, 60)))
     d = printed()
     face, info = d.simulate(
         *launches(d, arm, float(scale), int(n), int(seed)),
         e=float(e),
-        mu=0.5,
+        mu=mu,
         dt=float(dt),
         cfl=float(cfl),
-        tmax=60.0,
+        tmax=tmax,
     )
     ok = face >= 0
     print(
@@ -49,6 +50,7 @@ def main():
             {
                 "e": float(e),
                 "arm": arm,
+                "mu": mu,
                 "scale": float(scale),
                 "dt": float(dt),
                 "cfl": float(cfl),

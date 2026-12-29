@@ -73,3 +73,12 @@ barrier s_f. Sort faces by barrier, deepest first, W_j = p0_1 + ... + p0_j. The 
 parameter with a meaning: K = 0 is the momentum-free model, large K sends everything to the deepest wells. Nearest known work:
 Pender and Uhrin's energy ladder for a rectangle, Varkonyi's splitting graph. Prediction: it beats every one-parameter
 candidate on the held-out families (50%).
+
+## Why vertical spin is special, and a test of it
+
+The floor's normal force acts along the vertical, so it has no torque about the vertical axis through the centre. Only friction can
+change the vertical angular momentum. Without friction it is conserved for ever, however many bounces there are, while the rest of
+the energy drains. So the launch has two parts: one that bounces erase, and vertical angular momentum, which only friction erases.
+Prediction: with energy scale 16 and restitution 0.57, the top/slide ratio of 2, 3, 11, 12 (undecided spinning tops left out and
+counted) grows as friction falls: larger at 0.2 than at 0.5, and larger at 0.5 than at 1.0 (70%). Tumble/slide stays within 10% of 1
+at friction 0.5 and 1.0 (75%).
