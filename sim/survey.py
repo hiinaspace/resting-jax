@@ -30,6 +30,11 @@ def spread(rng, n):
 def shape(family, seed):
     """slabK: K antipodal face pairs. prism: straight prism, corners on a circle. tet: 4 to 6
     faces, no symmetry, uniform density."""
+    if family in ("printed", "flat"):
+        name = {"printed": "top_reading_2d6_result", "flat": "flatter_candidate"}[family]
+        j = json.loads((Path(__file__).parents[1] / "examples" / f"{name}.json").read_text())
+        d = dice.Die(*dice.slabs(j["normals"], j["offsets"]))
+        return d, d.momentum_free(100_000)
     rng = np.random.default_rng([seed, len(family), ord(family[-1])])
     while True:
         try:
@@ -58,6 +63,9 @@ def shape(family, seed):
 
 def main():
     fam, lo, hi, n = sys.argv[1], *map(int, sys.argv[2:5])
+    check = sys.argv[5] if len(sys.argv) > 5 else ""  # "half" step, or "mujoco"
+    how = {"half": {"dt": 5e-5, "cfl": 0.005}, "mujoco": {"engine": "mujoco", "dt": 1.25e-4}}
+    how = how.get(check, {"cfl": 0.01})
     for seed in range(lo, hi):
         d, p = shape(fam, seed)
         s = d.stable

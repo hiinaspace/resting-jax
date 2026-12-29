@@ -82,3 +82,23 @@ the energy drains. So the launch has two parts: one that bounces erase, and vert
 Prediction: with energy scale 16 and restitution 0.57, the top/slide ratio of 2, 3, 11, 12 (undecided spinning tops left out and
 counted) grows as friction falls: larger at 0.2 than at 0.5, and larger at 0.5 than at 1.0 (70%). Tumble/slide stays within 10% of 1
 at friction 0.5 and 1.0 (75%).
+
+## Results of the first survey, and a committed test of the corner-turning model
+
+- **None of the committed formulas carries across families.** Fitted on `slab6`, held-out errors of log odds are 0.35 to 1.3. The
+  ladder formula was not best overall. Two of my predictions are wrong: barrier height does not add a quarter to the power law
+  (its fitted exponent is zero), and one constant does not serve all families.
+- A walk that re-orients the die at random at each bounce moves the odds the wrong way. What the formulas lack is momentum carried
+  from face to face.
+- **Corner-turning model** (`sim/pivot.py`), found by exploring these same shapes, so not yet tested: the die turns about its lowest
+  corner, never slips, bounces or lifts, and loses energy only when the contact changes corner. No fitted numbers. Launch: uniform
+  direction, random spin axis, kinetic energy K0 = 3 (cube root of volume = 1, weight = 1), chosen on `slab6`.
+
+**Test, fixed now.** K0 = 3, step 0.02, 40k rolls. Fresh shapes, seeds 1000 up: `slab7` (14 faces, a new family), `slab8`, `prism`,
+`tet`, plus the printed die and the flatter candidate. Measure: share of rolls on the wrong face (total variation), averaged over
+shapes, bootstrap over shapes. Rivals: momentum-free; power law and ladder with their `slab6` constants.
+1. At restitution 0.39 it halves the momentum-free error in every family. (75%)
+2. It beats both rivals in every family at 0.39 and 0.57. (60%)
+3. Its error grows with restitution, since it has no bounce. (65%)
+4. On the printed die it puts 2 and 12 together between 0.03 and 0.4 in 36, against 2 designed and about 0.15 simulated. (65%)
+Check of the simulated truth: `slab7` again at half the step, and in MuJoCo.
