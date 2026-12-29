@@ -15,8 +15,13 @@ affine map F(x) = A x - C with A = c_0 c_1 ..., so in the variable log(x - x*), 
 is a shift by log(1/A). Consequences, exact for this model:
 
 * the resting face is periodic in log(x - x*);
-* so odds do not settle as the launch energy grows, however smooth the launch;
+* so a launch of fixed relative precision keeps its say however large the energy (odds that spread
+  over log-energy approach a periodic function of its middle, flat only for special spreads);
 * averaged over whole periods the odds are limit_odds(), a ratio of logarithms.
+
+Limits: the body turns one way only; a free body lifts off near x = (I + 1)/2 or sooner, under half a
+period for a seven-sided die, so whole periods need something holding it down; and "caught" assumes it
+does not rock back over the previous corner, true for corners on a circle, unchecked otherwise.
 """
 
 from __future__ import annotations
