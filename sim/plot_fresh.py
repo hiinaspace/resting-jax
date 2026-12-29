@@ -1,5 +1,7 @@
-"""Figure for results/momentum-design/report.md: fresh shapes, simulated odds against two predictions."""
+"""Figure for results/momentum-design/report.md: simulated odds against two predictions,
+and the drops of real prisms measured by Hurst and Hyde (arXiv:2609.01643)."""
 
+import csv
 import sys
 from pathlib import Path
 
@@ -12,19 +14,12 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bounce_walk as bw
 import pivot
+import real_prisms as real
 from ladder import norm
 
 OUT = Path(__file__).resolve().parents[1] / "results" / "momentum-design"
 INK, SOFT, GRID, SURFACE = "#0b0b0b", "#52514e", "#e1e0d9", "#fcfcfb"
 BLUE, GREY = "#257de0", "#8d8c86"
-NAMES = {
-    "slab7": "14 faces",
-    "slab8": "16 faces",
-    "prism": "prisms",
-    "tet": "asymmetric",
-    "printed": "printed 2d6",
-    "flat": "flatter 2d6",
-}
 E = 0.39
 
 
@@ -61,28 +56,36 @@ def main():
         )
         a.set_title(t, loc="left", fontweight="bold")
         a.grid(color=GRID, lw=0.6)
-    fams = [f for f in NAMES if any(r["family"] == f for r in rs)]
-    for i, f in enumerate(fams[::-1]):
-        k = [j for j, r in enumerate(rs) if r["family"] == f]
-        p = [np.mean([50 * np.abs(m[j] - sim[j]).sum() for j in k]) for m in (old, new)]
-        ax[2].plot(p, [i, i], color=GRID, lw=2, zorder=1)
-        for v, c in zip(p, (GREY, BLUE), strict=True):
-            ax[2].scatter(v, i, s=64, color=c, edgecolor=SURFACE, lw=1.5, zorder=2)
-            ax[2].annotate(
-                f"{v:.0f}%",
-                (v, i),
-                (0, 8),
-                textcoords="offset points",
-                ha="center",
-                color=SOFT,
-                fontsize=9,
-            )
-    ax[2].set_yticks(range(len(fams)), [NAMES[f] for f in fams[::-1]])
-    ax[2].set(
-        xlim=(0, None), ylim=(-0.5, len(fams) - 0.3), xlabel="share of rolls on the wrong face, %"
+    rows = list(csv.DictReader(x for x in real.DATA.open() if x[0] != "#"))
+    rows.sort(key=lambda r: float(r["height_mm"]) / float(r["circumradius_mm"]))
+    tall = [float(r["height_mm"]) / float(r["circumradius_mm"]) for r in rows]
+    D = [real.die(float(r["height_mm"]), float(r["circumradius_mm"])) for r in rows]
+    base = [(d.labels == 1)[d.stable] for d in D]
+    curves = (
+        (
+            "ignoring momentum",
+            GREY,
+            [d.momentum_free()[d.stable][b].sum() for d, b in zip(D, base)],
+        ),
+        (
+            "corner-turning",
+            BLUE,
+            [pivot.odds(d, (1, 10), 40_000)[b].sum() for d, b in zip(D, base)],
+        ),
     )
-    ax[2].set_title("Error by kind of shape", loc="left", fontweight="bold")
-    ax[2].grid(axis="x", color=GRID, lw=0.6)
+    for (name, c, y), at in zip(curves, ((-1, (4, 30)), (0, (12, 0))), strict=True):
+        ax[2].plot(tall, y, color=c, lw=2)
+        k, off = at
+        ha = "right" if k == -1 else "left"
+        ax[2].annotate(name, (tall[k], y[k]), off, textcoords="offset points", ha=ha, color=SOFT)
+    y = [int(r["on_base"]) / int(r["rolls"]) for r in rows]
+    ax[2].scatter(tall, y, s=46, color=INK, edgecolor=SURFACE, lw=1, zorder=3)
+    ax[2].annotate("real drops", (tall[1], y[1]), (10, 4), textcoords="offset points", color=INK)
+    ax[2].set(
+        xlim=(0.6, 2.6), ylim=(0, 1), xlabel="prism height / radius", ylabel="chance of a pentagon"
+    )
+    ax[2].set_title("Real pentagonal prisms", loc="left", fontweight="bold")
+    ax[2].grid(color=GRID, lw=0.6)
     for a in ax:
         a.set_facecolor(SURFACE)
         a.set_axisbelow(True)

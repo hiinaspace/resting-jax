@@ -1,0 +1,11 @@
+{"die": "corner_turning_2d6", "e": 0.74, "seed": 100, "undecided": 0, "pairs": [1038, 1602, 2487, 3744, 4197, 1932]}
+{"die": "corner_turning_2d6", "e": 0.57, "seed": 100, "undecided": 0, "pairs": [990, 1678, 2650, 3558, 4165, 1959]}
+{"die": "corner_turning_2d6", "e": 0.39, "seed": 100, "undecided": 0, "pairs": [949, 1675, 2679, 3319, 4362, 2016]}
+{"die": "corner_turning_2d6", "e": 0.74, "seed": 200, "undecided": 0, "pairs": [1947, 3013, 5132, 7411, 8553, 3944]}
+{"die": "corner_turning_2d6", "e": 0.57, "seed": 200, "undecided": 0, "pairs": [1957, 3315, 5346, 7181, 8387, 3814]}
+{"die": "corner_turning_2d6", "e": 0.39, "seed": 200, "undecided": 0, "pairs": [1878, 3500, 5294, 6870, 8559, 3899]}
+{"die": "corner_turning_2d6", "e": 0.57, "launch": "top", "engine": "rigid", "undecided": 0, "pairs": [168, 289, 445, 751, 860, 487], "wrong": 0.037}
+{"die": "corner_turning_2d6", "e": 0.57, "launch": "drop", "engine": "rigid", "undecided": 0, "pairs": [405, 647, 1094, 1394, 1700, 760], "wrong": 0.043}
+{"die": "corner_turning_2d6", "e": 0.57, "launch": "roll", "engine": "rigid", "undecided": 0, "pairs": [392, 647, 1104, 1433, 1677, 747], "wrong": 0.045}
+{"die": "corner_turning_2d6", "e": 0.57, "launch": "energetic", "engine": "rigid", "undecided": 0, "pairs": [368, 678, 1083, 1453, 1661, 757], "wrong": 0.041}
+{"die": "corner_turning_2d6", "e": 0.57, "launch": "tabletop", "engine": "mujoco", "undecided": 0, "pairs": [319, 565, 866, 1200, 1340, 710], "wrong": 0.034}

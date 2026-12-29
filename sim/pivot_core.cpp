@@ -77,6 +77,14 @@ extern "C" void pivot(int count, int nv, const D* verts, const D* inertia, D* n_
           if (land) {
             // Find the moment of landing. A landing noticed late starts from too high and gains energy.
             D lo = 0, hi = h;
+            // A corner already on the floor may lift and come back within the step: halve until it is up.
+            for (int it = 0; it < 24 && lo == 0 && dot(c[m] - c[k], n0) > -1e-10; it++) {
+              V nt, wt;
+              go(hi / 2, nt, wt);
+              int mt = lowest(nt);
+              if (mt == k) { lo = hi / 2; n0 = nt; }
+              else { hi /= 2; n1 = nt; w1 = wt; m = mt; }
+            }
             for (int it = 0; it < 12; it++) {
               V e = c[m] - c[k];
               D g0 = dot(e, n0), g1 = dot(e, n1);
@@ -114,6 +122,11 @@ extern "C" void pivot(int count, int nv, const D* verts, const D* inertia, D* n_
                 bool holds = dot(Js[m].mul(u) - L, cross(n, e)) >= 0;  // the floor pushes, never pulls
                 if (holds && clear(u, touch[a])) { q = u; edge = touch[a]; break; }
               }
+            }
+            if (edge < 0 && dot(q, q) > 0) {  // rocking on an edge dies out in endless tiny landings: cut it short
+              V e = c[k] - c[m];
+              V u = (dot(e, L) / dot(e, Js[m].mul(e))) * e;
+              if (dot(q - u, q - u) < 1e-6 && clear(u, k)) { q = u; edge = k; }
             }
             w = q;
             k = m;

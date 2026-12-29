@@ -152,3 +152,18 @@ seen, the spread launch changes the error by less than 0.01.
 
 **Extra entry for the second test, added before looking at any of its rows** (4 of 100 had been written; I had only counted them):
 spread launch, energy log-uniform in 1 to 10. Prediction: within 0.01 of the fixed launch in every family at 0.39 (85%).
+
+## Result of the second test, the design, and an outside review
+
+**Second test**, scored with the model exactly as committed (`78605da`). Error at 0.39, momentum-free then corner-turning: `slab7` 0.176, 0.047;
+`slab8` 0.203, 0.045; `prism` 0.201, 0.051; `tet` 0.117, 0.055; `hull` 0.201, 0.072. Predictions 1 and 2 hold. 3 fails (`hull`). 4 holds, 96 of
+100. The spread launch is within 0.006 everywhere at 0.39, so that prediction holds too.
+
+**Review (Fable).** Mechanics confirmed by hand. It found an energy leak in tiny rocking motions, hidden by the stopping rule: a corner already on the floor could
+lift and land again inside one step. Fixed; endless tiny rocking on an edge is now cut short once the motion off the edge is below 0.001. Errors at
+0.39 change by at most 0.001. It also corrected claims about real dice, friction and "no fitted number".
+A plastic stop on an unstable face is finished by the momentum-free descent.
+
+**Design.** Lowest loss: start `random 3`. Wrong against 2d6 in the full simulator, 45k throws each (100k were planned; noise is about 0.003): 0.035, 0.039,
+0.045 at 0.39, 0.57, 0.74. Both predictions hold. Other launches at 0.57: 0.037 to 0.045; MuJoCo 0.034 (5k). It was designed with the
+model as committed, before the leak was fixed; the fixed model scores it 0.016 to 0.028 wrong.
