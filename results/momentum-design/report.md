@@ -59,7 +59,7 @@ the time, and the model says 0 to 2%. Missing bounce is my guess at the cause; I
 ![The new design and its simulated rolls](design.png)
 
 The search ran nine minutes from each of six starts, using only the fast model. I threw the best one, and only that one, in the
-full simulator, 45,000 times at each of three bounce settings: 3.5, 3.9 and 4.5% wrong. The flatter candidate from last week gives 9.5, 8.3
+full simulator, 45,000 times at each of three bounce settings: 3.5, 3.9 and 4.5% wrong. The earlier flatter candidate gives 9.5, 8.3
 and 7.7%. Hard throws, drops, rolls and spinning it like a top give 4 to 5%, and MuJoCo gives 3%. The main flaw is 7, which
 comes up 4.7 times in 36 instead of 6. It has not been printed. The shape is in `examples/corner_turning_2d6.json`.
 
