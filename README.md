@@ -78,11 +78,16 @@ The 2-coin die's far samples are slow movers on the long arcs off its two barely
 caps; they are assigned to the nearest face and forwarded from there, and the result matches
 a 10× longer run to 1e-4.
 
-About the 2d6 row: an independent event-driven trace of the same flow (exact great-arc exits,
-written for review, not included) agrees with resting-jax on this STL to within 2e-4 per face.
-So the gap is most likely between the published STL and the shape the published prediction
-was computed for, not a difference in method. That is not confirmed: running the authors' code
-on this STL would settle it. Run `scripts/validate_paper.py` to reproduce the table.
+About the 2d6 row: the gap comes from the shape, not the method, as far as the released code shows.
+The authors' own code (commit
+[`659006d`](https://github.com/hbaktash/resting-rigid-bodies/tree/659006d)) agrees with
+resting-jax on that STL to within 2e-4 per face, and differs from the published prediction by the
+same 0.0101 on the 4 and 10 faces. Both programs use the same centre of mass and find the same
+stable faces, and they also agree to within 3e-4 on a cube, the three prisms and the authors' own
+hendecahedron meshes. The shape behind the published numbers was not found: the two optimised
+hendecahedra in the authors' repository miss them by about 0.006. That the paper used an earlier
+version of the code cannot be ruled out. Run `scripts/validate_paper.py` to reproduce the table,
+and `scripts/compare_authors.py` for the comparison with the authors' code.
 
 ## Licence and credit
 
