@@ -1,0 +1,14 @@
+# Hurst and Hyde, "A Probability Model for Pentagonal Prism Dice Rolls", arXiv:2609.01643v2, Table 1.
+# Machine drops down a dice tower, then about 30 cm onto hard laminate. DS and AD are commercial dice, the rest printed PLA.
+die,height_mm,circumradius_mm,on_base,rolls
+8,7.930,10.877,3985,4509
+10,9.908,9.709,3701,5451
+11,11.140,8.886,1491,2879
+12,11.828,8.843,2276,5070
+DS,16.313,11.005,715,2056
+13,12.650,8.457,512,1545
+AD,15.413,9.986,890,2921
+F,12.973,8.297,630,2131
+14,13.840,8.167,1049,4734
+16,15.813,7.633,601,5091
+18,17.848,7.182,280,4681

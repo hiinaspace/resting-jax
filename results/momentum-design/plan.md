@@ -126,3 +126,20 @@ Simulator checks: half step moves it by no more than noise; MuJoCo differs from 
 2. It beats both rivals in all five at 0.39, 0.57 and 0.74. (80%)
 3. Mean error per family at 0.39 stays at or below 0.06 in all five. (70%)
 4. At 0.39 it is closer than the momentum-free model on at least 90 of the 100 shapes. (75%)
+
+## Design with the corner-turning model, and a committed check
+
+`sim/design.py` searches for a die whose corner-turning odds are 2d6, using no simulator, averaged over launch energies 1, 3 and 10. It
+runs from six starts for nine minutes each. The design with the lowest loss, and only that one, is then thrown 100k times at each
+restitution in the full simulator. "Wrong" is measured against 2d6 over the six opposite pairs. Simulated today: printed die 0.26,
+flatter candidate 0.095, 0.083, 0.077 at restitution 0.39, 0.57, 0.74. Predictions for the new design: at most 0.06 at 0.39 (70%);
+better than the flatter candidate at all three (60%).
+
+## Against real dice
+
+Hurst and Hyde (arXiv:2609.01643) dropped 11 sizes of pentagonal prism 41,068 times and counted how often one ended on a pentagon
+(`data/pentagonal-drops.csv`). I had read these counts, but had run no model on them, when I wrote this. Corner-turning model as committed: K0 = 3,
+step 0.02, sharp edges, uniform density. Also run: the momentum-free model, and the simulator at restitution 0.39, 0.57 and 0.74, `tabletop` launch.
+1. The corner-turning model's mean error in the chance of a pentagon is at most half the momentum-free one. (65%)
+2. Its mean error is at most 0.05. (55%)
+3. The simulator at its best restitution does no better than half the corner-turning error. (50%)
