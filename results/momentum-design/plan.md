@@ -1,0 +1,53 @@
+# Where the momentum-free model breaks, and a 2d6 designed for thrown dice
+
+2026-12-29. Written before the shape survey or any design run.
+
+**Question.** Can one uniform-density die give 2d6 odds over a stated class of throws, and what predicts how far its odds sit
+from the momentum-free ones?
+
+**Throw class.** Uniform random orientation, hard flat table. Restitution 0.39, 0.57, 0.74; friction 0.3, 0.6; three launches
+(`tabletop`, `energetic`, and `top`, a hard vertical spin, the style known to be remembered longest). 18 cells. A gentle drop is
+reported but is outside the class.
+
+**Score.** For each cell, the number of rolls needed to tell the die from true 2d6: n = 11 / sum_k (p_k - q_k)^2 / q_k over the
+six pairs {2,12}, {3,11}, {4,10}, {5,9}, {6,8}, {7} (about 80% power at the 5% level is n = 12.8 / that sum; 12.8 is used). The
+score of a die is its worst cell. Counting noise inflates the sum by about (6-1)/N, which is subtracted.
+
+**Survey.** Random centrally symmetric 12-face dice, from near-regular to as uneven as the printed one. For each: momentum-free
+odds, face heights, escape barriers, inertia ratios, and simulated odds in the 18 cells. Fit on half the shapes, score on the rest.
+
+**Predictions**
+1. One exponent per cell, odds ~ (momentum-free odds)^gamma, explains most of the gap, with gamma between 2 and 3.5 and falling
+   as restitution rises. (75%)
+2. Adding barrier height improves held-out error by at least a quarter, because equal-area faces with different heights differ. (65%)
+3. Inertia ratios add nothing useful within this family. (70%)
+4. Starting near the regular dodecahedron, a die within 3% on every pair exists for any single cell. (85%)
+5. No 12-face die holds all 18 cells well enough to need more than 1,000 rolls to expose. (60%)
+6. MuJoCo agrees with the sign of every per-pair gap larger than 10%. (80%)
+
+**Held out for the final design:** fresh seeds, half timestep, MuJoCo, restitution 0.48 and 0.65, friction 0.45, rounded edges,
+double and half launch energy.
+
+## Change of aim, same night, before any survey run
+
+S would rather have a new way to compute resting odds, or new theory, than a 2d6 die. Fable and astra (gpt-6.3) each gave an
+independent view; both would drop Lean as the main line. The survey and design above are on hold. New main line:
+
+**Rolling never forgets.** A prism that rolls without slip or bounce loses a fixed share of its energy at each corner. A turn is an
+affine map of the energy, so the resting face is periodic in the logarithm of the energy and the odds have no limit as the throw
+gets harder. The average over log-energy has a closed form (`sim/rolling.py`, tested against brute force).
+A free body leaves the floor when its kinetic energy passes about 0.7 corner radii, so this is a statement about bodies held to
+the floor, or about the last few landings.
+
+**Flight forgets, as a power law (prediction).** In a hard bounce gravity is negligible, and impacts with fixed restitution and
+friction have no energy scale. Each impact removes a share of the energy and scrambles the direction of motion by an amount that
+does not depend on the energy. So the number of scrambling impacts grows like log(energy), and what is left of the launch falls
+like energy^(-kappa), with kappa larger for bouncier dice.
+
+Test: printed die, friction 0.5, restitution 0.39, 0.57, 0.74; arms `top`, `tumble`, `slide`; launch energy 1 to 256 times
+1 J/kg, half kinetic and half potential. D(E) = log ratio, top over tumble, of the share of 2, 3, 11, 12.
+1. D falls with energy at every restitution. (70%)
+2. On log-log axes it is straight within error over at least a factor 16 in energy. (50%)
+3. kappa rises with restitution. (65%)
+4. The three arms converge on the same odds, so hard throws have launch-free odds for given restitution and friction. (60%)
+What would kill it: D levels off above zero, or grows. Vertical spin might cool more slowly than the rest, which would do that.

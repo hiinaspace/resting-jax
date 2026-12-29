@@ -10,3 +10,4 @@ wheels/
 .venv
 sim/build/
 results/launch-memory/runs/
+.cc-job/

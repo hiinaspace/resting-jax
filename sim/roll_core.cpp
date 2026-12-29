@@ -32,6 +32,11 @@ struct Params {
   D inertia[3];                                    // I/m, principal
   D mu, e, dt, tmax;
   const mjModel* model;
+  // Edge rounding: the body is the hull of verts swept by a sphere of this radius (0 = sharp).
+  // Heights of the centre all rise by it, so offs, esc and levels must include it.
+  D radius;
+  // If > 0, a step near the floor moves no point further than this fraction of the body's size.
+  D cfl;
 };
 
 struct State { D p[3]; D q[4]; V3 v; V3 w; };  // v world, w body
@@ -87,7 +92,7 @@ static D lowest(const Params& P, const State& s, D* z) {
   D w = s.q[0], x = s.q[1], y = s.q[2], zz = s.q[3];
   D a = 2 * (x * zz - w * y), b = 2 * (y * zz + w * x), c = 1 - 2 * (x * x + y * y), lo = 1e9;
   for (int i = 0; i < P.nv; i++) {
-    z[i] = s.p[2] + a * P.verts[3 * i] + b * P.verts[3 * i + 1] + c * P.verts[3 * i + 2];
+    z[i] = s.p[2] - P.radius + a * P.verts[3 * i] + b * P.verts[3 * i + 1] + c * P.verts[3 * i + 2];
     lo = z[i] < lo ? z[i] : lo;
   }
   return lo;
@@ -146,6 +151,7 @@ static int rigid_step(const Params& P, State& s, D* z) {
   for (int i = 0; i < P.nv && nc < MAXC; i++) {
     if (z[i] > 0) continue;
     r[nc] = mul(R, {P.verts[3 * i], P.verts[3 * i + 1], P.verts[3 * i + 2]});
+    r[nc].z -= P.radius;
     D un = (v + cross(w, r[nc])).z;
     target[nc] = un < 0 ? -P.e * un : 0;
     imp[nc] = {0, 0, 0};
@@ -184,14 +190,14 @@ static D support(const Params& P, V3 n) {
   D h = -1e9;
   for (int i = 0; i < P.nv; i++)
     h = std::fmax(h, P.verts[3 * i] * n.x + P.verts[3 * i + 1] * n.y + P.verts[3 * i + 2] * n.z);
-  return h;
+  return h + P.radius;
 }
 // face whose well holds down-direction n for good at energy E, or -1
 static int trapped(const Params& P, V3 n, D E) {
   for (int f = 0; f < P.nf; f++) {
     if (E >= P.esc[f]) continue;
     V3 a = {P.normals[3 * f], P.normals[3 * f + 1], P.normals[3 * f + 2]};
-    if (dot(n, a) < P.offs[f] * G / P.esc[f] - 1e-3) continue;  // outside the face's tilt margin
+    if (dot(n, a) < (P.offs[f] - P.radius) / (P.esc[f] / G - P.radius) - 1e-3) continue;  // outside the face's tilt margin
     bool in = true;  // h rises monotonically from the face to the saddle ridge
     for (int k = 0; k < 8 && in; k++) {
       V3 b = (k / 8.0) * a + (1 - k / 8.0) * n;
@@ -202,14 +208,15 @@ static int trapped(const Params& P, V3 n, D E) {
   return -1;
 }
 
-static void roll(const Params& P, mjData* d, const D* q0, const D* v0, int* face, int* fin,
+static void roll(const Params& P0, mjData* d, const D* q0, const D* v0, int* face, int* fin,
                  float* info, float* rec) {
+  Params P = P0;
   State s;
   std::memcpy(s.p, q0, 3 * sizeof(D)); std::memcpy(s.q, q0 + 3, 4 * sizeof(D));
   s.v = {v0[0], v0[1], v0[2]}; s.w = {v0[3], v0[4], v0[5]};
   const D rmax = [&] { D m = 0; for (int i = 0; i < P.nv; i++) {
     const D* v = P.verts + 3 * i; m = std::fmax(m, v[0]*v[0] + v[1]*v[1] + v[2]*v[2]); }
-    return std::sqrt(m); }();
+    return std::sqrt(m) + P.radius; }();
   D z[MAXV], t = 0, still = 0, touch = 0, Emin = 1e9, rise = 0;
   int level = 0, impacts = 0; bool was = false;
   *face = *fin = -1;
@@ -217,6 +224,10 @@ static void roll(const Params& P, mjData* d, const D* q0, const D* v0, int* face
   if (d) mj_resetData(P.model, d);
   bool synced = false;
   while (t < P.tmax) {
+    if (P0.cfl > 0 && P.engine == 0) {
+      D u = std::sqrt(dot(s.v, s.v)) + rmax * std::sqrt(dot(s.w, s.w));
+      P.dt = std::fmin(P0.dt, P0.cfl * rmax / std::fmax(u, 1e-9));
+    }
     D lo = lowest(P, s, z), T = 0;
     int nc = 0;
     if (lo > 0) {  // time before any vertex can reach the floor
@@ -322,4 +333,66 @@ extern "C" int rigid_step_once(const Params* P, D* q, D* v) {
   std::memcpy(q, s.p, 3 * sizeof(D)); std::memcpy(q + 3, s.q, 4 * sizeof(D));
   v[0] = s.v.x; v[1] = s.v.y; v[2] = s.v.z; v[3] = s.w.x; v[4] = s.w.y; v[5] = s.w.z;
   return nc;
+}
+
+// ---------------------------------------------------------------- momentum-free outcome
+// Steepest descent of the support height, solved exactly: the direction x moves along -v, with v
+// the contact point nearest the centre, until another vertex touches (see lean/README.md).
+// Writes the contact point at rest for each start direction.
+static V3 nearest(const V3* c, int n) {  // point of hull(c[0..n)) nearest the origin; c coplanar
+  V3 best = c[0];
+  D bd = dot(best, best);
+  auto offer = [&](V3 p) { D d = dot(p, p); if (d < bd) { bd = d; best = p; } };
+  for (int i = 0; i < n; i++) {
+    offer(c[i]);
+    for (int j = 0; j < i; j++) {
+      V3 e = c[j] - c[i];
+      D t = -dot(c[i], e) / dot(e, e);
+      if (t > 0 && t < 1) offer(c[i] + t * e);
+      for (int k = 0; k < j; k++) {
+        V3 f = c[k] - c[i], m = cross(e, f);
+        D mm = dot(m, m);
+        if (mm < 1e-18 * dot(e, e) * dot(f, f)) continue;
+        V3 p = (dot(c[i], m) / mm) * m, q = p - c[i];  // foot on the plane, if in the triangle
+        D a = dot(cross(q, f), m) / mm, b = dot(cross(e, q), m) / mm;
+        if (a >= 0 && b >= 0 && a + b <= 1) offer(p);
+      }
+    }
+  }
+  return best;
+}
+extern "C" void settle(int n, const D* u, int nv, const D* verts, D size, D* out, int* steps) {
+  for (int s = 0; s < n; s++) {
+    V3 x = {u[3 * s], u[3 * s + 1], u[3 * s + 2]}, v = {0, 0, 0};
+    int k = 0;
+    for (; k < 200; k++) {
+      D h = -1e300, hv[MAXV];
+      for (int i = 0; i < nv; i++) {
+        hv[i] = verts[3 * i] * x.x + verts[3 * i + 1] * x.y + verts[3 * i + 2] * x.z;
+        h = std::fmax(h, hv[i]);
+      }
+      V3 c[MAXV];
+      int nc = 0;
+      D tol = 1e-10 * size * std::sqrt(dot(x, x));
+      for (int i = 0; i < nv; i++)
+        if (hv[i] > h - tol) c[nc++] = {verts[3 * i], verts[3 * i + 1], verts[3 * i + 2]};
+      v = nearest(c, nc);
+      D T = h / dot(v, v);  // x would shrink to nothing at rate |v|^2 / |x|
+      int hit = -1;
+      for (int i = 0; i < nv; i++) {
+        V3 w = {verts[3 * i], verts[3 * i + 1], verts[3 * i + 2]};
+        D gap = h - hv[i], close = dot(v, v) - dot(v, w);  // gap shrinks at this rate
+        if (gap > tol && close > 1e-14 * size * size && gap / close < T * (1 - 1e-9)) {
+          T = gap / close;
+          hit = i;
+        }
+      }
+      if (hit < 0) break;
+      x = x - T * v;
+      D m = 1 / std::sqrt(dot(x, x));
+      x = m * x;
+    }
+    out[3 * s] = v.x; out[3 * s + 1] = v.y; out[3 * s + 2] = v.z;
+    steps[s] = k;
+  }
 }

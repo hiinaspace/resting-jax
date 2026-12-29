@@ -89,6 +89,7 @@ class Params(C.Structure):
     _fields_ += [(k, C.c_void_p) for k in ("verts", "normals", "offs", "esc", "levels")]
     _fields_ += [("inertia", C.c_double * 3)]
     _fields_ += [(k, C.c_double) for k in ("mu", "e", "dt", "tmax")] + [("model", C.c_void_p)]
+    _fields_ += [("radius", C.c_double), ("cfl", C.c_double)]
 
 
 def library():
