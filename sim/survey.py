@@ -71,6 +71,7 @@ def main():
         s = d.stable
         row = {
             "family": fam,
+            "check": check,
             "seed": seed,
             "size": dice.SIZE,
             "p0": p[s],
@@ -81,9 +82,7 @@ def main():
             "sim": {},
         }
         for e in BOUNCE:
-            face, _ = d.simulate(
-                *dice.launch(d, "tabletop", n, seed=seed + 1), e=e, mu=0.5, cfl=0.01
-            )
+            face, _ = d.simulate(*dice.launch(d, "tabletop", n, seed=seed + 1), e=e, mu=0.5, **how)
             row["sim"][e] = np.bincount(face[face >= 0], minlength=len(s))[s]
         print(json.dumps(row, default=lambda a: a.tolist()), flush=True)
 
