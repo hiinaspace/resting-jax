@@ -65,3 +65,11 @@ candidate. Score: root-mean-square error of log(odds) over faces, weighted by mo
 Candidates, each normalised over the faces, h = face height, s = barrier, p0 = momentum-free odds:
 static p0; power p0^g; Gibbs exp(-b h); p0 exp(-b h); barrier power p0 s^k; p0^g s^k. Prediction: the last two beat the power law
 on held-out families by a quarter or more (60%), and one parameter value per bounce is enough across families (50%).
+
+**Extra candidate, added before looking at any survey output: the ladder formula.** While energy E falls, the die is re-rolled K times
+per e-fold of energy, each time landing on face f with its momentum-free odds p0_f. The face keeps it if E is below the
+barrier s_f. Sort faces by barrier, deepest first, W_j = p0_1 + ... + p0_j. The chance of still rolling falls by
+(s_(j+1)/s_j)^(K W_j) between barriers j and j+1, and what is caught there is shared among faces 1..j in proportion to p0. One
+parameter with a meaning: K = 0 is the momentum-free model, large K sends everything to the deepest wells. Nearest known work:
+Pender and Uhrin's energy ladder for a rectangle, Varkonyi's splitting graph. Prediction: it beats every one-parameter
+candidate on the held-out families (50%).
