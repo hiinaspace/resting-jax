@@ -1,7 +1,8 @@
 """Resting odds from corner-to-corner turning alone (pivot_core.cpp): no contact solver, no fitted number.
 
 The 3D form of the rolling law in rolling.py and lean/. A body turns about its lowest corner; when
-the contact moves to another corner the impact is plastic. K0 = 0 is the momentum-free model.
+the contact moves to another corner the impact is plastic. Released from rest (K0 = 0) it still gathers
+speed as it falls, so this is not the momentum-free model at any K0. One contact is tracked at a time.
 """
 
 from __future__ import annotations

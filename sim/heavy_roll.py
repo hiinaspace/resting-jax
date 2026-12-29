@@ -7,8 +7,8 @@ plastic and keeps the share proved in lean/ for a polygon,
 
     c = (I + u.v)^2 / ((I + |u|^2) (I + |v|^2)).
 
-Left out: bounce, slip, spin about the vertical, unequal inertia about different axes. With no
-starting energy it is the momentum-free model. Lengths in units of SIZE, energy per (m g).
+Left out: bounce, slip, spin about the vertical, unequal inertia about different axes. First sketch of
+pivot.py, which adds the last two. Lengths in units of SIZE, energy per (m g).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def settle(d, x):
     return (q @ d.N.T).argmax(1)
 
 
-def odds(d, K0, n=4000, step=0.02, steps=2500, seed=0, bounce_keep=0.0):
+def odds(d, K0, n=4000, step=0.02, steps=2500, seed=0):
     """Odds over the stable faces; launch energy K0 (scalar or one per roll), uniform direction."""
     rng = np.random.default_rng(seed)
     V = d.V / dice.SIZE
