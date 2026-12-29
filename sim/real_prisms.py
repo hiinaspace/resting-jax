@@ -23,13 +23,18 @@ def die(h, r):
 def main():
     m = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     rows = list(csv.DictReader(x for x in DATA.open() if x[0] != "#"))
-    names = ["measured", "momentum-free", "corner-turning"] + ["bounce .39", ".57", ".74"] * (m > 0)
+    names = ["measured", "momentum-free", "corner-turning", "spread launch"] + [
+        "bounce .39",
+        ".57",
+        ".74",
+    ] * (m > 0)
 
     def one(r):
         d = die(float(r["height_mm"]), float(r["circumradius_mm"]))
         s, base = d.stable, d.labels == 1
         out = [int(r["on_base"]) / int(r["rolls"]), d.momentum_free()[base].sum()]
         out.append(pivot.odds(d, 3.0, 40_000)[base[s]].sum())
+        out.append(pivot.odds(d, (1.0, 10.0), 40_000)[base[s]].sum())
         for e in (0.39, 0.57, 0.74) if m else ():
             f, _ = d.simulate(*dice.launch(d, "tabletop", m), e=e, mu=0.5, cfl=0.01, threads=1)
             out.append(base[f[f >= 0]].mean())

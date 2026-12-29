@@ -143,3 +143,12 @@ step 0.02, sharp edges, uniform density. Also run: the momentum-free model, and 
 1. The corner-turning model's mean error in the chance of a pentagon is at most half the momentum-free one. (65%)
 2. Its mean error is at most 0.05. (55%)
 3. The simulator at its best restitution does no better than half the corner-turning error. (50%)
+
+**Result.** Mean error in the chance of a pentagon: momentum-free 0.093, corner-turning 0.053, simulator 0.071, 0.051, 0.031 at restitution 0.39,
+0.57, 0.74 (1500 throws each). Predictions 1 and 2 just miss, 3 holds. **But 0.053 is partly luck.** With other launch energies the model
+gives 0.039 (0.3), 0.094 (1), 0.085 (10), 0.113 (30): a symmetric prism rolls like a wheel, and the launch memory that the Lean
+theorem describes shows up. Drawing each launch energy log-uniformly from 1 to 10 gives 0.068, the fairer figure. On the 90 irregular dice already
+seen, the spread launch changes the error by less than 0.01.
+
+**Extra entry for the second test, added before looking at any of its rows** (4 of 100 had been written; I had only counted them):
+spread launch, energy log-uniform in 1 to 10. Prediction: within 0.01 of the fixed launch in every family at 0.39 (85%).

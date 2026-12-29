@@ -60,8 +60,13 @@ def run(d, x, w, step=0.02, steps=20_000, threads=1):
 
 
 def odds(d, K0=1.0, n=20_000, seed=0, **kw):
-    """Odds over the stable faces from uniform directions, random spin axis and kinetic energy K0."""
+    """Odds over the stable faces from uniform directions, random spin axis and kinetic energy K0.
+
+    K0 may be a pair (low, high): each roll then draws its own energy, uniform in the logarithm.
+    """
     rng = np.random.default_rng(seed)
+    if np.ndim(K0):
+        K0 = np.exp(np.random.default_rng([seed, 1]).uniform(*np.log(K0), n))
     V, I = d.V / dice.SIZE, d.inertia / dice.SIZE**2
     x = rng.normal(size=(n, 3))
     x /= np.linalg.norm(x, axis=1, keepdims=True)
