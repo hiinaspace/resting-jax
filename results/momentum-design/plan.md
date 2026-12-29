@@ -102,3 +102,27 @@ shapes, bootstrap over shapes. Rivals: momentum-free; power law and ladder with 
 3. Its error grows with restitution, since it has no bounce. (65%)
 4. On the printed die it puts 2 and 12 together between 0.03 and 0.4 in 36, against 2 designed and about 0.15 simulated. (65%)
 Check of the simulated truth: `slab7` again at half the step, and in MuJoCo.
+
+## Result of that test, a fault found by checking, and a second committed test
+
+As committed, the model beat both rivals in every family, but it did not halve the error on `tet` (0.119 to 0.072 at 0.39), so
+prediction 1 was wrong. Prediction 2 held. 3 was mixed. 4 held (0.065 in 36).
+
+**Fault.** Two `tet` dice (seeds 1010, 1021) stop about 20% of the time on a face with a barrier under 0.003, where the model gave 3%.
+The model noticed a landing at the end of a step, a little too high, which adds energy at each landing; and it jittered between two
+corners when rolling along an edge. My earlier step check looked only at average shift and missed it. Now landings are located
+exactly, edges are a state of their own, and a landing may touch several corners. No constant was added or changed. Odds no
+longer depend on the step (0.04 to 0.005).
+
+**Same start, no bounce, no slip.** On die 1021 the *simulator* moves towards the model as its step shrinks: 0.165, 0.160, 0.133, 0.118
+against the model's 0.100, and rolls that end on the same face go from 92% to 98%.
+
+**After the fix, same fresh dice (no longer a clean test):** error at 0.39 is 0.046 `slab7`, 0.035 `slab8`, 0.046 `prism`, 0.055 `tet`.
+Simulator checks: half step moves it by no more than noise; MuJoCo differs from it by 0.017 to 0.030.
+
+**Second test, fixed now.** Same model, same K0 = 3, step 0.02, 40k rolls, same rivals with the same constants. New seeds 3000 to
+3019 of `slab7`, `slab8`, `prism`, `tet`, and a kind of shape never looked at: `hull`, 7 to 11 random points in a squashed ball.
+1. At 0.39 it at least halves the momentum-free error in all five families. (80%)
+2. It beats both rivals in all five at 0.39, 0.57 and 0.74. (80%)
+3. Mean error per family at 0.39 stays at or below 0.06 in all five. (70%)
+4. At 0.39 it is closer than the momentum-free model on at least 90 of the 100 shapes. (75%)

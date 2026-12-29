@@ -3,6 +3,8 @@
 //   about contact corner v:  J_v w' = (J_v w) x w - v x n,   n' = n x w,   J_v = I + |v|^2 - v v^T
 //   contact moves u -> v:    J_v w+ = I w + v x (w x u)      (angular momentum about v is kept)
 //   unless that pushes u into the floor; then both hold, and only the turning about the edge u-v is kept.
+// An edge stays down until one of its corners would lift. If no corner or edge can turn, the body rests.
+// Landings are located exactly, not at the end of a step: see "found by checking" in the plan.
 #include <atomic>
 #include <cmath>
 #include <thread>
@@ -38,28 +40,86 @@ extern "C" void pivot(int count, int nv, const D* verts, const D* inertia, D* n_
     for (int a; (a = next.fetch_add(64)) < count;)
       for (int r = a; r < count && r < a + 64; r++) {
         V n = ((V*)n_)[r], w = ((V*)w_)[r];
+        int k = 0, k2 = -1, lands = 0;  // on corner k, or on the edge k-k2
         auto lowest = [&](V n) {
-          int k = 0; D h = -1e300;
-          for (int i = 0; i < nv; i++) { D t = dot(c[i], n); if (t > h) { h = t; k = i; } }
-          return k;
+          int m = k2 == 0; D h = -1e300;
+          for (int i = 0; i < nv; i++) {
+            D t = i == k2 ? -1e300 : dot(c[i], n);
+            if (t > h) { h = t; m = i; }
+          }
+          return m;
         };
-        int k = lowest(n), lands = 0;
+        k = lowest(n);
+        // turning acceleration about corner k alone
+        auto free = [&](int k, V n, V w) { return Js[k].inv(cross(Js[k].mul(w), w) - cross(c[k], n)); };
         for (int s = 0; s < maxstep; s++) {
-          const J& j = Js[k];
-          auto acc = [&](V n, V w) { return j.inv(cross(j.mul(w), w) - cross(c[k], n)); };
+          if (k2 >= 0) {  // does the edge stay down, or does one of its corners lift?
+            V e = c[k2] - c[k];
+            if (dot(e, cross(n, free(k, n, w))) <= 0) k2 = -1;
+            else if (dot(e, cross(n, free(k2, n, w))) >= 0) { k = k2; k2 = -1; }
+          }
           D h = step / std::sqrt(dot(w, w) + 0.05);
-          V a1 = acc(n, w), wm = w + (h / 2) * a1, nm = n + (h / 2) * cross(n, w);
-          w = w + h * acc(nm, wm);
-          n = n + h * cross(nm, wm);
-          n = (1 / std::sqrt(dot(n, n))) * n;
-          int m = lowest(n);
-          if (m != k) {
-            V L = mulI(I, w) + cross(c[m], cross(w, c[k])), q = Js[m].inv(L), e = c[k] - c[m];
-            if (dot(n, cross(q, e)) > 0)  // the old corner would go through the floor: turn about the edge
-              q = (dot(e, L) / dot(e, Js[m].mul(e))) * e;
+          auto acc = [&](V n, V w) {
+            if (k2 < 0) return free(k, n, w);
+            V e = c[k2] - c[k];
+            return -(dot(e, cross(c[k], n)) / dot(e, Js[k].mul(e))) * e;
+          };
+          auto go = [&](D t, V& n1, V& w1) {
+            V a1 = acc(n, w), wm = w + (t / 2) * a1, nm = n + (t / 2) * cross(n, w);
+            w1 = w + t * acc(nm, wm);
+            n1 = n + t * cross(nm, wm);
+            n1 = (1 / std::sqrt(dot(n1, n1))) * n1;
+          };
+          V n1, w1, n0 = n;
+          go(h, n1, w1);
+          int m = lowest(n1);
+          bool land = m != k && dot(c[m] - c[k], n1) > 1e-10;
+          if (land) {
+            // Find the moment of landing. A landing noticed late starts from too high and gains energy.
+            D lo = 0, hi = h;
+            for (int it = 0; it < 12; it++) {
+              V e = c[m] - c[k];
+              D g0 = dot(e, n0), g1 = dot(e, n1);
+              if (g0 > -1e-10 || g1 < 1e-10) break;  // already touching, or close enough
+              D t = lo + (hi - lo) * std::fmin(0.95, std::fmax(0.05, g0 / (g0 - g1)));
+              V nt, wt;
+              go(t, nt, wt);
+              int mt = lowest(nt);
+              if (mt == k) { lo = t; n0 = nt; }
+              else { hi = t; n1 = nt; w1 = wt; m = mt; }
+            }
+            V e = c[m] - c[k];
+            n1 = n1 - ((dot(e, n1) - 1e-12) / dot(e, e)) * e;  // both on the floor, the new one by a hair
+            n1 = (1 / std::sqrt(dot(n1, n1))) * n1;
+          }
+          n = n1;
+          w = w1;
+          if (land) {
+            V L = mulI(I, w) + cross(c[m], cross(w, c[k]));
+            // Corners that touch besides the new one. None may be pushed into the floor.
+            int touch[8], nt = 0;
+            for (int i = 0; i < nv && nt < 8; i++)
+              if (i != m && (i == k || i == k2 || dot(c[i] - c[m], n) > -1e-8)) touch[nt++] = i;
+            auto clear = [&](V q, int skip) {
+              for (int a = 0; a < nt; a++)
+                if (touch[a] != skip && dot(n, cross(q, c[touch[a]] - c[m])) > 1e-12) return false;
+              return true;
+            };
+            V q = Js[m].inv(L);
+            int edge = -1;
+            if (!clear(q, -1)) {
+              q = {0, 0, 0};  // held by three corners unless an edge can turn
+              for (int a = 0; a < nt; a++) {
+                V e = c[touch[a]] - c[m], u = (dot(e, L) / dot(e, Js[m].mul(e))) * e;
+                bool holds = dot(Js[m].mul(u) - L, cross(n, e)) >= 0;  // the floor pushes, never pulls
+                if (holds && clear(u, touch[a])) { q = u; edge = touch[a]; break; }
+              }
+            }
             w = q;
             k = m;
+            k2 = edge;
             lands++;
+            if (dot(w, w) == 0) break;
           }
           if (s % 8 == 0) {  // trapped: below the escape height of the well it is in
             D E = dot(c[k], n) + 0.5 * dot(w, Js[k].mul(w));

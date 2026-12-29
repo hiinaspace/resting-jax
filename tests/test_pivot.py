@@ -36,10 +36,12 @@ def test_energy_never_rises():
     x, w = rng.normal(size=(2, 500, 3))
     x /= np.linalg.norm(x, axis=1, keepdims=True)
     E = energy(x, w)
-    for _ in range(60):
-        x, w, _ = pivot.run(d, x, w, step=0.005, steps=10)
-        assert (energy(x, w) < E + 3e-3).all()  # integration error at this step; falls as step^2
-        E = energy(x, w)
+    for steps in range(10, 610, 10):
+        a, b, _ = pivot.run(d, x, w, step=0.005, steps=steps)
+        assert (
+            energy(a, b) < E + 6e-4
+        ).all()  # what the integration may add at this step; falls as its square
+        E = energy(a, b)
 
 
 def test_planar_rolling_law():

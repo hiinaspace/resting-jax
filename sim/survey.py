@@ -29,7 +29,7 @@ def spread(rng, n):
 
 def shape(family, seed):
     """slabK: K antipodal face pairs. prism: straight prism, corners on a circle. tet: 4 to 6
-    faces, no symmetry, uniform density."""
+    faces, no symmetry, uniform density. hull: 7 to 11 random points in a squashed ball."""
     if family in ("printed", "flat"):
         name = {"printed": "top_reading_2d6_result", "flat": "flatter_candidate"}[family]
         j = json.loads((Path(__file__).parents[1] / "examples" / f"{name}.json").read_text())
@@ -49,6 +49,10 @@ def shape(family, seed):
                 z = rng.uniform(0.4, 1.0)
                 P = np.c_[np.cos(a), np.sin(a)]
                 V, lab = np.vstack([np.c_[P, np.full(k, s * z)] for s in (1, -1)]), None
+            elif family == "hull":
+                x = rng.normal(size=(rng.integers(7, 12), 3))
+                x /= np.linalg.norm(x, axis=1, keepdims=True)
+                V, lab = x * rng.uniform(0.6, 1.0, 3), None
             else:
                 x = rng.normal(size=(rng.integers(4, 6), 3))
                 V, lab = x / np.linalg.norm(x, axis=1, keepdims=True), None
