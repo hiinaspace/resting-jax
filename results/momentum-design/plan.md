@@ -51,3 +51,17 @@ Test: printed die, friction 0.5, restitution 0.39, 0.57, 0.74; arms `top`, `tumb
 3. kappa rises with restitution. (65%)
 4. The three arms converge on the same odds, so hard throws have launch-free odds for given restitution and friction. (60%)
 What would kill it: D levels off above zero, or grows. Vertical spin might cool more slowly than the rest, which would do that.
+
+## Interim, before the survey runs
+
+- Prediction 1 above is failing. Vertical spin's effect drops from about 1.7 to 1.4 between 1x and 4x energy and then holds to 16x,
+  instead of fading as a power. Tumbling and sliding throws agree with each other at every energy, and their odds hardly change
+  from 1x to 256x. The full grid is still running.
+- So ordinary tosses have launch-free odds, fixed by shape, bounce and friction, and it makes sense to ask for a formula.
+
+**Survey** (`sim/survey.py`, one `tabletop` launch, friction 0.5, 10k throws per shape and bounce). Fit on `slab6` (12 faces) only.
+Test, with nothing refitted, on `slab8` (16 faces), `prism`, `tet` (4 to 6 vertices, no symmetry), the printed die and the flatter
+candidate. Score: root-mean-square error of log(odds) over faces, weighted by momentum-free odds, against the counting noise.
+Candidates, each normalised over the faces, h = face height, s = barrier, p0 = momentum-free odds:
+static p0; power p0^g; Gibbs exp(-b h); p0 exp(-b h); barrier power p0 s^k; p0^g s^k. Prediction: the last two beat the power law
+on held-out families by a quarter or more (60%), and one parameter value per bounce is enough across families (50%).

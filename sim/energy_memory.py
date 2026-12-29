@@ -54,7 +54,7 @@ def main():
                 "cfl": float(cfl),
                 "seed": int(seed),
                 "undecided": int((~ok).sum()),
-                "impacts": float(np.median(info[:, 1])),
+                "impacts": float(np.nanmedian(info[:, 1])),
                 "t": float(np.nanmedian(info[:, 0])),
                 "counts": np.bincount(d.labels[face[ok]], minlength=6).tolist(),
             }
